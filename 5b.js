@@ -27,6 +27,9 @@ const browserCopySolution = typeof navigator.clipboard.write === "function";
 let copyButton = 0; // Hack to make copying work on Safari.
 const isMobile = isTouchDevice();
 let randomMode = false;
+// Headless mode: rendering, image loading, audio and mouse input are commented out.
+// The game boots straight into this level (0-indexed) instead of the menus.
+let headlessStartLevel = 0;
 
 // offscreen canvases
 let osc1, osctx1;
@@ -2155,12 +2158,13 @@ let svgMenu2borderimg;
 let preMenuBG;
 let svgTools = new Array(12);
 let svgMyLevelsIcons = new Array(5);
-let menu2_3Buttons = [
-	new Path2D('M 104.5 10.05\nQ 104.5 0 94.5 0\nL 10 0\nQ 0 0 0 10.05\nL 0 27.3\nQ 0 37.3 10 37.3\nL 94.5 37.3\nQ 104.5 37.3 104.5 27.3\nL 104.5 10.05\nM 98.75 7.6\nL 98.75 21.65\nQ 98.75 26.2 96.2 28.45 93.65 30.7 89.15 30.7 84.55 30.7 82.05 28.45 79.55 26.25 79.55 21.65\nL 79.55 7.6 84.5 7.6 84.5 21.65\nQ 84.5 22.55 84.65 23.45 84.8 24.35 85.3 25\nL 86.7 26.1 89.15 26.55\nQ 91.75 26.55 92.8 25.35 93.8 24.15 93.8 21.65\nL 93.8 7.6 98.75 7.6\nM 70.55 7.6\nL 75.2 7.6 75.2 30.15 70.25 30.15 60.85 15.05 60.8 15.05 60.8 30.15 56.15 30.15 56.15 7.6 61.1 7.6 70.5 22.75 70.55 22.75 70.55 7.6\nM 40.75 16.6\nL 51.65 16.6 51.65 20.45 40.75 20.45 40.75 26 52.85 26 52.85 30.15 35.75 30.15 35.75 7.6 52.6 7.6 52.6 11.8 40.75 11.8 40.75 16.6\nM 24.4 7.6\nL 31.4 7.6 31.4 30.15 26.75 30.15 26.75 14.2 26.7 14.2 21.15 30.15 17.35 30.15 11.8 14.35 11.75 14.35 11.75 30.15 7.1 30.15 7.1 7.6 14.1 7.6 19.35 23.15 19.45 23.15 24.4 7.6 Z'),
-	new Path2D('M 94.5 37.3\nQ 104.5 37.3 104.5 27.3\nL 104.5 10.05\nQ 104.5 0 94.5 0\nL 10 0\nQ 0 0 0 10.05\nL 0 27.3\nQ 0 37.3 10 37.3\nL 94.5 37.3\nM 92.9 6.5\nL 99.6 6.5 90.05 16.15 100.55 30.9 93.8 30.9 86.45 19.95 83.4 23.05 83.4 30.9 78 30.9 78 6.5 83.4 6.5 83.4 16.6 92.9 6.5\nM 67.15 11.65\nQ 66.45 11.05 65.55 10.75\nL 63.65 10.4\nQ 61.85 10.4 60.6 11.1 59.3 11.85 58.55 13 57.75 14.2 57.4 15.7 57.05 17.2 57.05 18.8 57.05 20.35 57.4 21.8 57.75 23.25 58.55 24.4 59.3 25.6 60.6 26.3 61.85 27 63.65 27 66.1 27 67.5 25.45 68.9 23.95 69.2 21.5\nL 74.4 21.5\nQ 74.2 23.8 73.35 25.65 72.45 27.5 71.05 28.8 69.65 30.1 67.8 30.8\nL 63.65 31.5\nQ 60.8 31.5 58.6 30.5 56.35 29.5 54.8 27.8 53.3 26.1 52.45 23.75 51.65 21.45 51.65 18.8 51.65 16.1 52.45 13.75 53.3 11.4 54.8 9.65 56.35 7.9 58.6 6.9 60.8 5.9 63.65 5.9 65.65 5.9 67.45 6.5 69.25 7.1 70.65 8.2 72.1 9.3 73 10.95 73.95 12.6 74.15 14.7\nL 68.95 14.7\nQ 68.85 13.8 68.35 13\nL 67.15 11.65\nM 50.6 30.9\nL 45 30.9 43.15 25.5 34.05 25.5 32.15 30.9 26.7 30.9 35.95 6.5 41.45 6.5 50.6 30.9\nM 22.35 7.8\nQ 23.35 8.5 23.9 9.65 24.5 10.85 24.5 12.55 24.5 14.35 23.65 15.6 22.8 16.85 21.15 17.65 23.45 18.3 24.55 19.9 25.65 21.55 25.65 23.8 25.65 25.7 24.95 27.05 24.2 28.4 23 29.25 21.8 30.1 20.2 30.5\nL 17.05 30.9 5.2 30.9 5.2 6.5 16.7 6.5 19.85 6.8\nQ 21.3 7.1 22.35 7.8\nM 19.2 20.85\nQ 18.15 20.05 16.4 20.05\nL 10.6 20.05 10.6 26.75 16.3 26.75 17.8 26.6 19.05 26.05 19.95 25.1 20.25 23.5\nQ 20.25 21.65 19.2 20.85\nM 19 12.1\nQ 18.65 11.5 18.15 11.2\nL 17 10.8 15.6 10.65 10.6 10.65 10.6 16.4 16 16.4\nQ 17.45 16.4 18.35 15.7 19.3 15 19.3 13.5\nL 19 12.1\nM 38.7 12.5\nL 38.65 12.5 35.45 21.45 41.75 21.45 38.7 12.5 Z'),
-	new Path2D('M 104.5 27.3\nL 104.5 10.05\nQ 104.5 0 94.5 0\nL 10 0\nQ 0 0 0 10.05\nL 0 27.3\nQ 0 37.3 10 37.3\nL 94.5 37.3\nQ 104.5 37.3 104.5 27.3\nM 97.5 11.4\nL 85.2 11.4 85.2 16.35 96.5 16.35 96.5 20.35 85.2 20.35 85.2 26.1 97.75 26.1 97.75 30.4 80.05 30.4 80.05 7.05 97.5 7.05 97.5 11.4\nM 77.4 7.05\nL 77.4 11.4 70.4 11.4 70.4 30.4 65.25 30.4 65.25 11.4 58.3 11.4 58.3 7.05 77.4 7.05\nM 40.95 21.6\nL 41.1 23.45\nQ 41.25 24.35 41.8 25.1\nL 43.25 26.2 45.75 26.65\nQ 48.5 26.65 49.55 25.4 50.6 24.2 50.6 21.6\nL 50.6 7.05 55.7 7.05 55.7 21.6\nQ 55.7 26.3 53.05 28.65 50.4 30.95 45.75 30.95 41 30.95 38.4 28.65 35.8 26.35 35.8 21.6\nL 35.8 7.05 40.95 7.05 40.95 21.6\nM 26.55 13.85\nL 26.45 13.85 20.75 30.4 16.8 30.4 11.05 14.05 11 14.05 11 30.4 6.2 30.4 6.2 7.05 13.45 7.05 18.9 23.1 18.95 23.1 24.1 7.05 31.35 7.05 31.35 30.4 26.55 30.4 26.55 13.85 Z'),
-	new Path2D('\nM 104.5 27.3\nL 104.5 10.05\nQ 104.5 0 94.5 0\nL 10 0\nQ 0 0 0 10.05\nL 0 27.3\nQ 0 37.3 10 37.3\nL 94.5 37.3\nQ 104.5 37.3 104.5 27.3\nM 86.35 6.35\nL 86.35 26.35 98.3 26.35 98.3 30.85 80.95 30.85 80.95 6.35 86.35 6.35\nM 64.1 6.35\nL 69.6 6.35 78.8 30.85 73.2 30.85 71.35 25.4 62.2 25.4 60.25 30.85 54.8 30.85 64.1 6.35\nM 52.8 6.35\nL 52.8 21.6\nQ 52.8 26.55 50.05 29 47.25 31.45 42.35 31.45 37.35 31.45 34.65 29 31.9 26.6 31.9 21.6\nL 31.9 6.35 37.3 6.35 37.3 21.6 37.45 23.55\nQ 37.65 24.5 38.2 25.25 38.75 26.05 39.7 26.45\nL 42.35 26.9\nQ 45.2 26.9 46.3 25.65 47.4 24.35 47.4 21.6\nL 47.4 6.35 52.8 6.35\nM 21.4 6.75\nQ 23.65 7.8 25.2 9.5 26.75 11.3 27.55 13.65 28.35 16 28.35 18.7 28.35 21.4 27.55 23.7 26.75 26 25.2 27.7\nL 28.25 30.5 25.75 33.15 22.25 30\nQ 21.05 30.7 19.6 31.05\nL 16.35 31.45\nQ 13.5 31.45 11.25 30.45 9.05 29.45 7.5 27.75 5.95 26 5.15 23.7 4.3 21.35 4.3 18.7 4.3 16 5.15 13.65 5.95 11.3 7.5 9.5 9.05 7.8 11.25 6.75 13.5 5.8 16.35 5.8 19.2 5.8 21.4 6.75\nM 21.45 24.35\nQ 22.15 23.4 22.55 22.05 23 20.65 23 18.7 23 17.1 22.65 15.6 22.25 14.05 21.45 12.9 20.7 11.7 19.4 11 18.15 10.3 16.35 10.3 14.5 10.3 13.25 11 12 11.7 11.2 12.9 10.4 14.05 10.05 15.6 9.7 17.1 9.7 18.7 9.7 20.25 10.05 21.7 10.4 23.2 11.2 24.35 12 25.5 13.25 26.2 14.5 26.9 16.35 26.9\nL 17.55 26.9 18.5 26.6 16.2 24.45 18.7 21.8 21.45 24.35\nM 66.85 12.4\nL 66.75 12.4 63.6 21.4 69.9 21.4 66.85 12.4 Z')
-];
+// let menu2_3Buttons = [
+	// new Path2D('M 104.5 10.05\nQ 104.5 0 94.5 0\nL 10 0\nQ 0 0 0 10.05\nL 0 27.3\nQ 0 37.3 10 37.3\nL 94.5 37.3\nQ 104.5 37.3 104.5 27.3\nL 104.5 10.05\nM 98.75 7.6\nL 98.75 21.65\nQ 98.75 26.2 96.2 28.45 93.65 30.7 89.15 30.7 84.55 30.7 82.05 28.45 79.55 26.25 79.55 21.65\nL 79.55 7.6 84.5 7.6 84.5 21.65\nQ 84.5 22.55 84.65 23.45 84.8 24.35 85.3 25\nL 86.7 26.1 89.15 26.55\nQ 91.75 26.55 92.8 25.35 93.8 24.15 93.8 21.65\nL 93.8 7.6 98.75 7.6\nM 70.55 7.6\nL 75.2 7.6 75.2 30.15 70.25 30.15 60.85 15.05 60.8 15.05 60.8 30.15 56.15 30.15 56.15 7.6 61.1 7.6 70.5 22.75 70.55 22.75 70.55 7.6\nM 40.75 16.6\nL 51.65 16.6 51.65 20.45 40.75 20.45 40.75 26 52.85 26 52.85 30.15 35.75 30.15 35.75 7.6 52.6 7.6 52.6 11.8 40.75 11.8 40.75 16.6\nM 24.4 7.6\nL 31.4 7.6 31.4 30.15 26.75 30.15 26.75 14.2 26.7 14.2 21.15 30.15 17.35 30.15 11.8 14.35 11.75 14.35 11.75 30.15 7.1 30.15 7.1 7.6 14.1 7.6 19.35 23.15 19.45 23.15 24.4 7.6 Z'),
+	// new Path2D('M 94.5 37.3\nQ 104.5 37.3 104.5 27.3\nL 104.5 10.05\nQ 104.5 0 94.5 0\nL 10 0\nQ 0 0 0 10.05\nL 0 27.3\nQ 0 37.3 10 37.3\nL 94.5 37.3\nM 92.9 6.5\nL 99.6 6.5 90.05 16.15 100.55 30.9 93.8 30.9 86.45 19.95 83.4 23.05 83.4 30.9 78 30.9 78 6.5 83.4 6.5 83.4 16.6 92.9 6.5\nM 67.15 11.65\nQ 66.45 11.05 65.55 10.75\nL 63.65 10.4\nQ 61.85 10.4 60.6 11.1 59.3 11.85 58.55 13 57.75 14.2 57.4 15.7 57.05 17.2 57.05 18.8 57.05 20.35 57.4 21.8 57.75 23.25 58.55 24.4 59.3 25.6 60.6 26.3 61.85 27 63.65 27 66.1 27 67.5 25.45 68.9 23.95 69.2 21.5\nL 74.4 21.5\nQ 74.2 23.8 73.35 25.65 72.45 27.5 71.05 28.8 69.65 30.1 67.8 30.8\nL 63.65 31.5\nQ 60.8 31.5 58.6 30.5 56.35 29.5 54.8 27.8 53.3 26.1 52.45 23.75 51.65 21.45 51.65 18.8 51.65 16.1 52.45 13.75 53.3 11.4 54.8 9.65 56.35 7.9 58.6 6.9 60.8 5.9 63.65 5.9 65.65 5.9 67.45 6.5 69.25 7.1 70.65 8.2 72.1 9.3 73 10.95 73.95 12.6 74.15 14.7\nL 68.95 14.7\nQ 68.85 13.8 68.35 13\nL 67.15 11.65\nM 50.6 30.9\nL 45 30.9 43.15 25.5 34.05 25.5 32.15 30.9 26.7 30.9 35.95 6.5 41.45 6.5 50.6 30.9\nM 22.35 7.8\nQ 23.35 8.5 23.9 9.65 24.5 10.85 24.5 12.55 24.5 14.35 23.65 15.6 22.8 16.85 21.15 17.65 23.45 18.3 24.55 19.9 25.65 21.55 25.65 23.8 25.65 25.7 24.95 27.05 24.2 28.4 23 29.25 21.8 30.1 20.2 30.5\nL 17.05 30.9 5.2 30.9 5.2 6.5 16.7 6.5 19.85 6.8\nQ 21.3 7.1 22.35 7.8\nM 19.2 20.85\nQ 18.15 20.05 16.4 20.05\nL 10.6 20.05 10.6 26.75 16.3 26.75 17.8 26.6 19.05 26.05 19.95 25.1 20.25 23.5\nQ 20.25 21.65 19.2 20.85\nM 19 12.1\nQ 18.65 11.5 18.15 11.2\nL 17 10.8 15.6 10.65 10.6 10.65 10.6 16.4 16 16.4\nQ 17.45 16.4 18.35 15.7 19.3 15 19.3 13.5\nL 19 12.1\nM 38.7 12.5\nL 38.65 12.5 35.45 21.45 41.75 21.45 38.7 12.5 Z'),
+	// new Path2D('M 104.5 27.3\nL 104.5 10.05\nQ 104.5 0 94.5 0\nL 10 0\nQ 0 0 0 10.05\nL 0 27.3\nQ 0 37.3 10 37.3\nL 94.5 37.3\nQ 104.5 37.3 104.5 27.3\nM 97.5 11.4\nL 85.2 11.4 85.2 16.35 96.5 16.35 96.5 20.35 85.2 20.35 85.2 26.1 97.75 26.1 97.75 30.4 80.05 30.4 80.05 7.05 97.5 7.05 97.5 11.4\nM 77.4 7.05\nL 77.4 11.4 70.4 11.4 70.4 30.4 65.25 30.4 65.25 11.4 58.3 11.4 58.3 7.05 77.4 7.05\nM 40.95 21.6\nL 41.1 23.45\nQ 41.25 24.35 41.8 25.1\nL 43.25 26.2 45.75 26.65\nQ 48.5 26.65 49.55 25.4 50.6 24.2 50.6 21.6\nL 50.6 7.05 55.7 7.05 55.7 21.6\nQ 55.7 26.3 53.05 28.65 50.4 30.95 45.75 30.95 41 30.95 38.4 28.65 35.8 26.35 35.8 21.6\nL 35.8 7.05 40.95 7.05 40.95 21.6\nM 26.55 13.85\nL 26.45 13.85 20.75 30.4 16.8 30.4 11.05 14.05 11 14.05 11 30.4 6.2 30.4 6.2 7.05 13.45 7.05 18.9 23.1 18.95 23.1 24.1 7.05 31.35 7.05 31.35 30.4 26.55 30.4 26.55 13.85 Z'),
+	// new Path2D('\nM 104.5 27.3\nL 104.5 10.05\nQ 104.5 0 94.5 0\nL 10 0\nQ 0 0 0 10.05\nL 0 27.3\nQ 0 37.3 10 37.3\nL 94.5 37.3\nQ 104.5 37.3 104.5 27.3\nM 86.35 6.35\nL 86.35 26.35 98.3 26.35 98.3 30.85 80.95 30.85 80.95 6.35 86.35 6.35\nM 64.1 6.35\nL 69.6 6.35 78.8 30.85 73.2 30.85 71.35 25.4 62.2 25.4 60.25 30.85 54.8 30.85 64.1 6.35\nM 52.8 6.35\nL 52.8 21.6\nQ 52.8 26.55 50.05 29 47.25 31.45 42.35 31.45 37.35 31.45 34.65 29 31.9 26.6 31.9 21.6\nL 31.9 6.35 37.3 6.35 37.3 21.6 37.45 23.55\nQ 37.65 24.5 38.2 25.25 38.75 26.05 39.7 26.45\nL 42.35 26.9\nQ 45.2 26.9 46.3 25.65 47.4 24.35 47.4 21.6\nL 47.4 6.35 52.8 6.35\nM 21.4 6.75\nQ 23.65 7.8 25.2 9.5 26.75 11.3 27.55 13.65 28.35 16 28.35 18.7 28.35 21.4 27.55 23.7 26.75 26 25.2 27.7\nL 28.25 30.5 25.75 33.15 22.25 30\nQ 21.05 30.7 19.6 31.05\nL 16.35 31.45\nQ 13.5 31.45 11.25 30.45 9.05 29.45 7.5 27.75 5.95 26 5.15 23.7 4.3 21.35 4.3 18.7 4.3 16 5.15 13.65 5.95 11.3 7.5 9.5 9.05 7.8 11.25 6.75 13.5 5.8 16.35 5.8 19.2 5.8 21.4 6.75\nM 21.45 24.35\nQ 22.15 23.4 22.55 22.05 23 20.65 23 18.7 23 17.1 22.65 15.6 22.25 14.05 21.45 12.9 20.7 11.7 19.4 11 18.15 10.3 16.35 10.3 14.5 10.3 13.25 11 12 11.7 11.2 12.9 10.4 14.05 10.05 15.6 9.7 17.1 9.7 18.7 9.7 20.25 10.05 21.7 10.4 23.2 11.2 24.35 12 25.5 13.25 26.2 14.5 26.9 16.35 26.9\nL 17.55 26.9 18.5 26.6 16.2 24.45 18.7 21.8 21.45 24.35\nM 66.85 12.4\nL 66.75 12.4 63.6 21.4 69.9 21.4 66.85 12.4 Z')
+// ];
+let menu2_3Buttons = []; // Headless: Path2D button shapes above are only used for rendering.
 let menu0ButtonSize = {w: 273.0, h: 36.9, cr: 6.65};
 let menu2_3ButtonSize = {w: 104.5, h: 37.3};
 let levelButtonSize = {w: 100, h: 40};
@@ -2176,7 +2180,7 @@ let levelButtonClicked = -1;
 let showingNewGame2 = false;
 let showingExploreNewGame2 = false;
 
-let musicSound = new Audio('data/the fiber 16x loop.wav');
+// let musicSound = new Audio('data/the fiber 16x loop.wav');
 // musicSound.addEventListener('canplaythrough', event => {incrementCounter();});
 
 const scaleFactor = 3;
@@ -2221,128 +2225,128 @@ function getPixelRatio(quality) {
 async function loadingScreen() {
 	pixelRatio = getPixelRatio(0);
 
-	// Initialize Canvas Stuff
-	canvasReal = document.getElementById('cnv');
-	ctxReal = canvasReal.getContext('2d');
-	canvasReal.style.width = cwidth + 'px';
-	canvasReal.style.height = cheight + 'px';
-	canvas = document.createElement('canvas');
-	canvas.width = cwidth;
-	canvas.height = cheight;
-	ctx = canvas.getContext('2d');
-	// Account for Pixel Density
-	canvas.width = Math.floor(cwidth * pixelRatio);
-	canvas.height = Math.floor(cheight * pixelRatio);
-	ctx.scale(pixelRatio, pixelRatio);
-	canvasReal.width = Math.floor(cwidth * pixelRatio);
-	canvasReal.height = Math.floor(cheight * pixelRatio);
-	ctxReal.scale(pixelRatio, pixelRatio);
+	// // Initialize Canvas Stuff
+	// canvasReal = document.getElementById('cnv');
+	// ctxReal = canvasReal.getContext('2d');
+	// canvasReal.style.width = cwidth + 'px';
+	// canvasReal.style.height = cheight + 'px';
+	// canvas = document.createElement('canvas');
+	// canvas.width = cwidth;
+	// canvas.height = cheight;
+	// ctx = canvas.getContext('2d');
+	// // Account for Pixel Density
+	// canvas.width = Math.floor(cwidth * pixelRatio);
+	// canvas.height = Math.floor(cheight * pixelRatio);
+	// ctx.scale(pixelRatio, pixelRatio);
+	// canvasReal.width = Math.floor(cwidth * pixelRatio);
+	// canvasReal.height = Math.floor(cheight * pixelRatio);
+	// ctxReal.scale(pixelRatio, pixelRatio);
 
-	// Background
-	ctx.fillStyle = '#999966';
-	ctx.fillRect(0, 0, cwidth, cheight);
-	// Text
-	ctx.fillStyle = '#000000';
-	ctx.textAlign = 'center';
-	ctx.textBaseline = 'middle';
-	ctx.font = '30px Helvetica';
-	ctx.fillText('Loading...', cwidth / 2, cheight / 2);
+	// // Background
+	// ctx.fillStyle = '#999966';
+	// ctx.fillRect(0, 0, cwidth, cheight);
+	// // Text
+	// ctx.fillStyle = '#000000';
+	// ctx.textAlign = 'center';
+	// ctx.textBaseline = 'middle';
+	// ctx.font = '30px Helvetica';
+	// ctx.fillText('Loading...', cwidth / 2, cheight / 2);
 
 	let req = await fetch('data/levels.txt');
 	levelsString = await req.text();
 	loadLevels();
 
-	req = await fetch('data/images6.json');
-	let resourceData = await req.json();
+	// req = await fetch('data/images6.json');
+	// let resourceData = await req.json();
 
-	// 5beam
-	svg5beamStars = await createImage(resourceData['5beam/stars.svg']);
-	svg5beamPlays = await createImage(resourceData['5beam/plays.svg']);
-	svg5beamLevels = await createImage(resourceData['5beam/levels.svg']);
+	// // 5beam
+	// svg5beamStars = await createImage(resourceData['5beam/stars.svg']);
+	// svg5beamPlays = await createImage(resourceData['5beam/plays.svg']);
+	// svg5beamLevels = await createImage(resourceData['5beam/levels.svg']);
 
-	svgCSBubble = await createImage(resourceData['ui/csbubble/dia.svg']);
-	svgHPRCCrank = await createImage(resourceData['entities/e0035crank.svg']);
-	svgCoin = await createImage(resourceData['wintoken.svg']);
-	svgIceCubeMelt = await createImage(resourceData['effects/icecubemelt.svg']);
-	svgIceCubeMelt = await createImage(resourceData['effects/icecubemelt.svg']);
-	for (let i = 0; i < imgBgs.length; i++) {
-		imgBgs[i] = await createImage(resourceData['bg/bg' + i.toString().padStart(4, '0') + '.png']);
-	}
-	for (let i = 0; i < blockProperties.length; i++) {
-		let id = i.toString().padStart(4, '0');
-		if (blockProperties[i][16] == 1 || (blockProperties[i][15] && blockProperties[i][16] == 0)) {
-			svgTiles[i] = await createImage(resourceData['blocks/b' + id + '.svg']);
-			svgTilesVB[i] = getVB(resourceData['blocks/b' + id + '.svg']);
-		} else if (blockProperties[i][16] > 1) {
-			svgTiles[i] = new Array(blockProperties[i][16]);
-			svgTilesVB[i] = new Array(blockProperties[i][16]);
-			for (let j = 0; j < svgTiles[i].length; j++) {
-				svgTiles[i][j] = await createImage(
-					resourceData['blocks/b' + id + 'f' + j.toString().padStart(4, '0') + '.svg']
-				);
-				svgTilesVB[i][j] = getVB(resourceData['blocks/b' + id + 'f' + j.toString().padStart(4, '0') + '.svg']);
-			}
-		}
-	}
-	for (let i = 0; i < svgLevers.length; i++) {
-		svgLevers[i] = await createImage(resourceData['blocks/b' + i.toString().padStart(2, '0') + 'lever.svg']);
-	}
-	for (let i = 0; i < svgShadows.length; i++) {
-		svgShadows[i] = await createImage(resourceData['shadows/s' + i.toString().padStart(4, '0') + '.svg']);
-	}
-	for (let i = 0; i < svgTileBorders.length; i++) {
-		svgTileBorders[i] = await createImage(resourceData['borders/tb' + i.toString().padStart(4, '0') + '.svg']);
-	}
-	for (let i = 0; i < charD.length; i++) {
-		let id = i.toString().padStart(4, '0');
-		if (charD[i][7] < 1) continue;
-		else if (charD[i][7] == 1) {
-			svgChars[i] = await createImage(resourceData['entities/e' + id + '.svg']);
-			svgCharsVB[i] = getVB(resourceData['entities/e' + id + '.svg']);
-		} else {
-			svgChars[i] = new Array(charD[i][7]);
-			svgCharsVB[i] = new Array(charD[i][7]);
-			for (let j = 0; j < svgChars[i].length; j++) {
-				svgChars[i][j] = await createImage(
-					resourceData['entities/e' + id + 'f' + j.toString().padStart(4, '0') + '.svg']
-				);
-				svgCharsVB[i][j] = getVB(resourceData['entities/e' + id + 'f' + j.toString().padStart(4, '0') + '.svg']);
-			}
-		}
-	}
-	for (let i = 0; i < svgBodyParts.length; i++) {
-		svgBodyParts[i] = await createImage(resourceData['bodyparts/bp' + i.toString().padStart(4, '0') + '.svg']);
-	}
-	for (let i = 0; i < svgHPRCBubble.length; i++) {
-		svgHPRCBubble[i] = await createImage(
-			resourceData['ui/hprcbubble/hprcbubble' + i.toString().padStart(4, '0') + '.svg']
-		);
-	}
-	for (let i = 0; i < svgCoinGet.length; i++) {
-		svgCoinGet[i] = await createImage(resourceData['effects/wtgetf' + i.toString().padStart(4, '0') + '.svg']);
-	}
-	for (let i = 0; i < svgFire.length; i++) {
-		svgFire[i] = await createImage(resourceData['effects/fire' + i.toString().padStart(4, '0') + '.svg']);
-	}
-	for (let i = 0; i < svgBurst.length; i++) {
-		svgBurst[i] = await createImage(resourceData['effects/burst' + i.toString().padStart(4, '0') + '.svg']);
-	}
-	for (let i = 0; i < svgAcidDrop.length; i++) {
-		svgAcidDrop[i] = await createImage(resourceData['effects/aciddrop' + i.toString().padStart(4, '0') + '.svg']);
-	}
-	svgMenu0 = await createImage(resourceData['menu0.svg']);
-	svgMenu2 = await createImage(resourceData['menu2.svg']);
-	svgMenu6 = await createImage(resourceData['menu6.svg']);
-	svgMenu2border = await createImage(resourceData['menu2border.svg']);
-	svgMenu2borderimg = await createImage(resourceData['menu2borderimg.png']);
-	preMenuBG = await createImage(resourceData['premenubg.png']);
-	for (let i = 0; i < svgTools.length; i++) {
-		svgTools[i] = await createImage(resourceData['lc/tool' + i.toString().padStart(4, '0') + '.svg']);
-	}
-	for (let i = 0; i < svgMyLevelsIcons.length; i++) {
-		svgMyLevelsIcons[i] = await createImage(resourceData['ui/mylevels/icon' + i.toString().padStart(4, '0') + '.svg']);
-		// console.log(resourceData['ui/mylevels/icon' + i.toString().padStart(4, '0') + '.svg']);
-	}
+	// svgCSBubble = await createImage(resourceData['ui/csbubble/dia.svg']);
+	// svgHPRCCrank = await createImage(resourceData['entities/e0035crank.svg']);
+	// svgCoin = await createImage(resourceData['wintoken.svg']);
+	// svgIceCubeMelt = await createImage(resourceData['effects/icecubemelt.svg']);
+	// svgIceCubeMelt = await createImage(resourceData['effects/icecubemelt.svg']);
+	// for (let i = 0; i < imgBgs.length; i++) {
+		// imgBgs[i] = await createImage(resourceData['bg/bg' + i.toString().padStart(4, '0') + '.png']);
+	// }
+	// for (let i = 0; i < blockProperties.length; i++) {
+		// let id = i.toString().padStart(4, '0');
+		// if (blockProperties[i][16] == 1 || (blockProperties[i][15] && blockProperties[i][16] == 0)) {
+			// svgTiles[i] = await createImage(resourceData['blocks/b' + id + '.svg']);
+			// svgTilesVB[i] = getVB(resourceData['blocks/b' + id + '.svg']);
+		// } else if (blockProperties[i][16] > 1) {
+			// svgTiles[i] = new Array(blockProperties[i][16]);
+			// svgTilesVB[i] = new Array(blockProperties[i][16]);
+			// for (let j = 0; j < svgTiles[i].length; j++) {
+				// svgTiles[i][j] = await createImage(
+					// resourceData['blocks/b' + id + 'f' + j.toString().padStart(4, '0') + '.svg']
+				// );
+				// svgTilesVB[i][j] = getVB(resourceData['blocks/b' + id + 'f' + j.toString().padStart(4, '0') + '.svg']);
+			// }
+		// }
+	// }
+	// for (let i = 0; i < svgLevers.length; i++) {
+		// svgLevers[i] = await createImage(resourceData['blocks/b' + i.toString().padStart(2, '0') + 'lever.svg']);
+	// }
+	// for (let i = 0; i < svgShadows.length; i++) {
+		// svgShadows[i] = await createImage(resourceData['shadows/s' + i.toString().padStart(4, '0') + '.svg']);
+	// }
+	// for (let i = 0; i < svgTileBorders.length; i++) {
+		// svgTileBorders[i] = await createImage(resourceData['borders/tb' + i.toString().padStart(4, '0') + '.svg']);
+	// }
+	// for (let i = 0; i < charD.length; i++) {
+		// let id = i.toString().padStart(4, '0');
+		// if (charD[i][7] < 1) continue;
+		// else if (charD[i][7] == 1) {
+			// svgChars[i] = await createImage(resourceData['entities/e' + id + '.svg']);
+			// svgCharsVB[i] = getVB(resourceData['entities/e' + id + '.svg']);
+		// } else {
+			// svgChars[i] = new Array(charD[i][7]);
+			// svgCharsVB[i] = new Array(charD[i][7]);
+			// for (let j = 0; j < svgChars[i].length; j++) {
+				// svgChars[i][j] = await createImage(
+					// resourceData['entities/e' + id + 'f' + j.toString().padStart(4, '0') + '.svg']
+				// );
+				// svgCharsVB[i][j] = getVB(resourceData['entities/e' + id + 'f' + j.toString().padStart(4, '0') + '.svg']);
+			// }
+		// }
+	// }
+	// for (let i = 0; i < svgBodyParts.length; i++) {
+		// svgBodyParts[i] = await createImage(resourceData['bodyparts/bp' + i.toString().padStart(4, '0') + '.svg']);
+	// }
+	// for (let i = 0; i < svgHPRCBubble.length; i++) {
+		// svgHPRCBubble[i] = await createImage(
+			// resourceData['ui/hprcbubble/hprcbubble' + i.toString().padStart(4, '0') + '.svg']
+		// );
+	// }
+	// for (let i = 0; i < svgCoinGet.length; i++) {
+		// svgCoinGet[i] = await createImage(resourceData['effects/wtgetf' + i.toString().padStart(4, '0') + '.svg']);
+	// }
+	// for (let i = 0; i < svgFire.length; i++) {
+		// svgFire[i] = await createImage(resourceData['effects/fire' + i.toString().padStart(4, '0') + '.svg']);
+	// }
+	// for (let i = 0; i < svgBurst.length; i++) {
+		// svgBurst[i] = await createImage(resourceData['effects/burst' + i.toString().padStart(4, '0') + '.svg']);
+	// }
+	// for (let i = 0; i < svgAcidDrop.length; i++) {
+		// svgAcidDrop[i] = await createImage(resourceData['effects/aciddrop' + i.toString().padStart(4, '0') + '.svg']);
+	// }
+	// svgMenu0 = await createImage(resourceData['menu0.svg']);
+	// svgMenu2 = await createImage(resourceData['menu2.svg']);
+	// svgMenu6 = await createImage(resourceData['menu6.svg']);
+	// svgMenu2border = await createImage(resourceData['menu2border.svg']);
+	// svgMenu2borderimg = await createImage(resourceData['menu2borderimg.png']);
+	// preMenuBG = await createImage(resourceData['premenubg.png']);
+	// for (let i = 0; i < svgTools.length; i++) {
+		// svgTools[i] = await createImage(resourceData['lc/tool' + i.toString().padStart(4, '0') + '.svg']);
+	// }
+	// for (let i = 0; i < svgMyLevelsIcons.length; i++) {
+		// svgMyLevelsIcons[i] = await createImage(resourceData['ui/mylevels/icon' + i.toString().padStart(4, '0') + '.svg']);
+		// // console.log(resourceData['ui/mylevels/icon' + i.toString().padStart(4, '0') + '.svg']);
+	// }
 	setup();
 }
 
@@ -3371,15 +3375,15 @@ function resetLevel() {
 	charDepths[charCount * 2] = 0;
 	charDepth = levelWidth * levelHeight + charCount * 2;
 	getTileDepths();
-	calculateShadowsAndBorders();
+	// calculateShadowsAndBorders();
 
-	osc1.width = Math.floor(levelWidth * 30 * pixelRatio);
-	osc1.height = Math.floor(levelHeight * 30 * pixelRatio);
-	osctx1.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
-	osc2.width = Math.floor(levelWidth * 30 * pixelRatio);
-	osc2.height = Math.floor(levelHeight * 30 * pixelRatio);
-	osctx2.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
-	drawStaticTiles();
+	// osc1.width = Math.floor(levelWidth * 30 * pixelRatio);
+	// osc1.height = Math.floor(levelHeight * 30 * pixelRatio);
+	// osctx1.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+	// osc2.width = Math.floor(levelWidth * 30 * pixelRatio);
+	// osc2.height = Math.floor(levelHeight * 30 * pixelRatio);
+	// osctx2.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+	// drawStaticTiles();
 	recover = false;
 	cornerHangTimer = 0;
 	charsAtEnd = 0;
@@ -3387,7 +3391,7 @@ function resetLevel() {
 	cutScene = 0;
 	bgXScale = Math.max(((levelWidth - 32) * 10 + 960) / 9.6, 100);
 	bgYScale = Math.max(((levelHeight - 18) * 10 + 540) / 5.4, 100);
-	drawLevelBG();
+	// drawLevelBG();
 	cameraX = Math.min(Math.max(char[0].x - 480, 0), levelWidth * 30 - 960);
 	cameraY = Math.min(Math.max(char[0].y - 270, 0), levelHeight * 30 - 540);
 	gotThisCoin = false;
@@ -7605,56 +7609,56 @@ function handlePaste(e) {
 }
 
 function setup() {
-	osc1 = document.createElement('canvas');
-	osc1.width = cwidth;
-	osc1.height = cheight;
-	osctx1 = osc1.getContext('2d');
+	// osc1 = document.createElement('canvas');
+	// osc1.width = cwidth;
+	// osc1.height = cheight;
+	// osctx1 = osc1.getContext('2d');
 
-	osc2 = document.createElement('canvas');
-	osc2.width = cwidth;
-	osc2.height = cheight;
-	osctx2 = osc2.getContext('2d');
+	// osc2 = document.createElement('canvas');
+	// osc2.width = cwidth;
+	// osc2.height = cheight;
+	// osctx2 = osc2.getContext('2d');
 
-	osc3 = document.createElement('canvas');
-	osc3.width = cwidth;
-	osc3.height = cheight;
-	osctx3 = osc3.getContext('2d');
+	// osc3 = document.createElement('canvas');
+	// osc3.width = cwidth;
+	// osc3.height = cheight;
+	// osctx3 = osc3.getContext('2d');
 
-	osc4 = document.createElement('canvas');
-	osc4.width = cwidth;
-	osc4.height = cheight;
-	osctx4 = osc4.getContext('2d');
+	// osc4 = document.createElement('canvas');
+	// osc4.width = cwidth;
+	// osc4.height = cheight;
+	// osctx4 = osc4.getContext('2d');
 
-	osc5 = document.createElement('canvas');
-	osc5.width = cwidth;
-	osc5.height = cheight;
-	osctx5 = osc5.getContext('2d');
+	// osc5 = document.createElement('canvas');
+	// osc5.width = cwidth;
+	// osc5.height = cheight;
+	// osctx5 = osc5.getContext('2d');
 
-	for (let i = 0; i < thumbs.length; i++) {
-		thumbs[i] = document.createElement('canvas');
-		thumbs[i].width = Math.floor(192 * pixelRatio);
-		thumbs[i].height = Math.floor(108 * pixelRatio);
-		thumbsctx[i] = thumbs[i].getContext('2d');
-		thumbsctx[i].scale(pixelRatio * 0.2, pixelRatio * 0.2);
-	}
-	thumbBig = document.createElement('canvas');
-	thumbBig.width = Math.floor(384 * pixelRatio);
-	thumbBig.height = Math.floor(216 * pixelRatio);
-	thumbBigctx = thumbBig.getContext('2d');
-	thumbBigctx.scale(pixelRatio * 0.4, pixelRatio * 0.4);
+	// for (let i = 0; i < thumbs.length; i++) {
+		// thumbs[i] = document.createElement('canvas');
+		// thumbs[i].width = Math.floor(192 * pixelRatio);
+		// thumbs[i].height = Math.floor(108 * pixelRatio);
+		// thumbsctx[i] = thumbs[i].getContext('2d');
+		// thumbsctx[i].scale(pixelRatio * 0.2, pixelRatio * 0.2);
+	// }
+	// thumbBig = document.createElement('canvas');
+	// thumbBig.width = Math.floor(384 * pixelRatio);
+	// thumbBig.height = Math.floor(216 * pixelRatio);
+	// thumbBigctx = thumbBig.getContext('2d');
+	// thumbBigctx.scale(pixelRatio * 0.4, pixelRatio * 0.4);
 
-	window.addEventListener('pointermove', mousemove);
-	window.addEventListener('pointerdown', mousedown);
-	window.addEventListener('pointerup', mouseup);
+	// window.addEventListener('pointermove', mousemove);
+	// window.addEventListener('pointerdown', mousedown);
+	// window.addEventListener('pointerup', mouseup);
 	window.addEventListener('keydown', keydown);
 	window.addEventListener('keyup', keyup);
-	if (isMobile) {
-		window.addEventListener('touchstart', touchstart);
-		window.addEventListener('touchend', touchend);
-		window.addEventListener('touchcancel', touchcancel);
-		window.addEventListener('touchmove', touchmove);
-	}
-	canvas.addEventListener('paste', handlePaste);
+	// if (isMobile) {
+		// window.addEventListener('touchstart', touchstart);
+		// window.addEventListener('touchend', touchend);
+		// window.addEventListener('touchcancel', touchcancel);
+		// window.addEventListener('touchmove', touchmove);
+	// }
+	// canvas.addEventListener('paste', handlePaste);
 
 	if (localStorage.getItem("5beam_id")) loggedInExploreUser5beamID = localStorage.getItem("5beam_id");
 	if (localStorage.getItem("5beam_auth")) getCurrentExploreUserID();
@@ -7689,6 +7693,8 @@ function setup() {
 				console.error(e);
 			});
 	} else {
+		// Headless: the menus can't be clicked without rendering, so jump straight into a level.
+		playLevel(headlessStartLevel);
 		rAF60fps();
 	}
 }
@@ -7703,20 +7709,20 @@ function draw() {
 	onTextBox = false;
 	onScrollbar = false;
 	mousePressedLastFrame = pmouseIsDown && !mouseIsDown;
-	ctx.clearRect(0, 0, canvas.width, canvas.height);
-	if (menuScreen == 2 || menuScreen == 3) ctx.translate(Math.floor(-cameraX + shakeX), Math.floor(-cameraY + shakeY));
+	// ctx.clearRect(0, 0, canvas.width, canvas.height);
+	// if (menuScreen == 2 || menuScreen == 3) ctx.translate(Math.floor(-cameraX + shakeX), Math.floor(-cameraY + shakeY));
 	switch (menuScreen) {
 		case -1:
-			ctx.drawImage(preMenuBG, 0, 0, cwidth, cheight);
-			drawMenu0Button('START GAME', (cwidth - menu0ButtonSize.w) / 2, (cheight - menu0ButtonSize.h) / 2, false, playGame);
+			// ctx.drawImage(preMenuBG, 0, 0, cwidth, cheight);
+			// drawMenu0Button('START GAME', (cwidth - menu0ButtonSize.w) / 2, (cheight - menu0ButtonSize.h) / 2, false, playGame);
 			break;
 
 		case 0:
-			drawMenu();
+			// drawMenu();
 			break;
 
 		case 2:
-			drawLevelMap();
+			// drawLevelMap();
 			if (_xmouse < 587 || _ymouse < 469) {
 				if (_ymouse <= 180) {
 					cameraY = Math.min(Math.max(cameraY - (180 - _ymouse) * 0.1, 0), 1080);
@@ -7735,8 +7741,13 @@ function draw() {
 			// 	osc4.width / pixelRatio,
 			// 	osc4.height / pixelRatio
 			// );
-			ctx.drawImage(osc4, -Math.floor(-cameraX + shakeX) + Math.floor( (-cameraX+shakeX)/3), -Math.floor(-cameraY + shakeY) + Math.floor( Math.max( -cameraY/3 - ((bgXScale>bgYScale)?Math.max(0,(bgXScale*5.4-540)/2):0), 540 - osc4.height / pixelRatio) + shakeY/3), osc4.width / pixelRatio, osc4.height / pixelRatio);
-			drawLevel(ctx);
+			// ctx.drawImage(osc4, -Math.floor(-cameraX + shakeX) + Math.floor( (-cameraX+shakeX)/3), -Math.floor(-cameraY + shakeY) + Math.floor( Math.max( -cameraY/3 - ((bgXScale>bgYScale)?Math.max(0,(bgXScale*5.4-540)/2):0), 540 - osc4.height / pixelRatio) + shakeY/3), osc4.width / pixelRatio, osc4.height / pixelRatio);
+			// drawLevel(ctx);
+			// Headless: drawCharacters() (called by drawLevel) decrements justChanged, which the physics
+			// depends on, so that part is kept here. (charD[id][7] >= 1 matches its "svgChars[id] is loaded" check.)
+			for (let i = 0; i < charCount; i++) {
+				if (char[i].charState >= 3 && charD[char[i].id][7] >= 1) char[i].justChanged--;
+			}
 
 			if (wipeTimer == 30) {
 				if (transitionType == 0) {
@@ -8311,41 +8322,41 @@ function draw() {
 								HPRCBubbleFrame = 0;
 							}
 						}
-						ctx.save();
-						ctx.translate(char[i].x, char[i].y - char[i].h - 5);
-						ctx.scale(1.43, 1.43);
-						if (HPRCBubbleFrame == 1) {
-							ctx.drawImage(svgHPRCBubble[0], -svgHPRCBubble[0].width / (scaleFactor*2), bounceY(5.874, 30, _frameCount) - 5.874 - svgHPRCBubble[0].height / scaleFactor, svgHPRCBubble[0].width / scaleFactor, svgHPRCBubble[0].height / scaleFactor);
-						} else if (HPRCBubbleFrame == 2) {
-							ctx.drawImage(svgHPRCBubble[1], -svgHPRCBubble[1].width / (scaleFactor*2), -svgHPRCBubble[1].height / scaleFactor, svgHPRCBubble[1].width / scaleFactor, svgHPRCBubble[1].height / scaleFactor);
-							drawHPRCBubbleCharImg(recover2, 1, 0);
-						} else if (HPRCBubbleFrame == 3) {
-							ctx.drawImage(svgHPRCBubble[2], -svgHPRCBubble[2].width / (scaleFactor*2), -svgHPRCBubble[2].height / scaleFactor, svgHPRCBubble[2].width / scaleFactor, svgHPRCBubble[2].height / scaleFactor);
-							if (hprcBubbleAnimationTimer > 0) {
-								drawHPRCBubbleCharImg(nextDeadPerson(recover2, -1), inter(1, 0.6, hprcBubbleAnimationTimer / 16), inter(0, -31.45, hprcBubbleAnimationTimer / 16));
-								drawHPRCBubbleCharImg(recover2, inter(0.6, 1, hprcBubbleAnimationTimer / 16), inter(31.45, 0, hprcBubbleAnimationTimer / 16));
-								drawHPRCBubbleCharImg(nextDeadPerson(recover2, 1), inter(0.25, 0.6, hprcBubbleAnimationTimer / 16), inter(44.75, 31.45, hprcBubbleAnimationTimer / 16));
-								hprcBubbleAnimationTimer++;
-								if (hprcBubbleAnimationTimer > 16) hprcBubbleAnimationTimer = 0;
-							} else if (hprcBubbleAnimationTimer < 0) {
-								drawHPRCBubbleCharImg(nextDeadPerson(recover2, -1), inter(0.25, 0.6, -hprcBubbleAnimationTimer / 16), inter(-44.75, -31.45, -hprcBubbleAnimationTimer / 16));
-								drawHPRCBubbleCharImg(recover2, inter(0.6, 1, -hprcBubbleAnimationTimer / 16), inter(-31.45, 0, -hprcBubbleAnimationTimer / 16));
-								drawHPRCBubbleCharImg(nextDeadPerson(recover2, 1), inter(1, 0.6, -hprcBubbleAnimationTimer / 16), inter(0, 31.45, -hprcBubbleAnimationTimer / 16));
-								hprcBubbleAnimationTimer--;
-								if (hprcBubbleAnimationTimer < -16) hprcBubbleAnimationTimer = 0;
-							} else {
-								drawHPRCBubbleCharImg(nextDeadPerson(recover2, -1), 0.6, -31.45);
-								drawHPRCBubbleCharImg(recover2, 1, 0);
-								drawHPRCBubbleCharImg(nextDeadPerson(recover2, 1), 0.6, 31.45);
-							}
-						} else if (HPRCBubbleFrame == 4 && hprcBubbleAnimationTimer <= 64) {
-							if (hprcBubbleAnimationTimer > 30) ctx.globalAlpha = (-hprcBubbleAnimationTimer + 64) / 33;
-							ctx.drawImage(svgHPRCBubble[3], -svgHPRCBubble[3].width / (scaleFactor*2), -svgHPRCBubble[3].height / scaleFactor, svgHPRCBubble[3].width / scaleFactor, svgHPRCBubble[3].height / scaleFactor);
-							ctx.globalAlpha = 1;
-							ctx.drawImage(svgHPRCBubble[4], -svgHPRCBubble[4].width / (scaleFactor*2), -svgHPRCBubble[4].height / scaleFactor, svgHPRCBubble[4].width / scaleFactor, svgHPRCBubble[4].height / scaleFactor);
-							hprcBubbleAnimationTimer++;
-						}
-						ctx.restore();
+						// ctx.save();
+						// ctx.translate(char[i].x, char[i].y - char[i].h - 5);
+						// ctx.scale(1.43, 1.43);
+						// if (HPRCBubbleFrame == 1) {
+							// ctx.drawImage(svgHPRCBubble[0], -svgHPRCBubble[0].width / (scaleFactor*2), bounceY(5.874, 30, _frameCount) - 5.874 - svgHPRCBubble[0].height / scaleFactor, svgHPRCBubble[0].width / scaleFactor, svgHPRCBubble[0].height / scaleFactor);
+						// } else if (HPRCBubbleFrame == 2) {
+							// ctx.drawImage(svgHPRCBubble[1], -svgHPRCBubble[1].width / (scaleFactor*2), -svgHPRCBubble[1].height / scaleFactor, svgHPRCBubble[1].width / scaleFactor, svgHPRCBubble[1].height / scaleFactor);
+							// drawHPRCBubbleCharImg(recover2, 1, 0);
+						// } else if (HPRCBubbleFrame == 3) {
+							// ctx.drawImage(svgHPRCBubble[2], -svgHPRCBubble[2].width / (scaleFactor*2), -svgHPRCBubble[2].height / scaleFactor, svgHPRCBubble[2].width / scaleFactor, svgHPRCBubble[2].height / scaleFactor);
+							// if (hprcBubbleAnimationTimer > 0) {
+								// drawHPRCBubbleCharImg(nextDeadPerson(recover2, -1), inter(1, 0.6, hprcBubbleAnimationTimer / 16), inter(0, -31.45, hprcBubbleAnimationTimer / 16));
+								// drawHPRCBubbleCharImg(recover2, inter(0.6, 1, hprcBubbleAnimationTimer / 16), inter(31.45, 0, hprcBubbleAnimationTimer / 16));
+								// drawHPRCBubbleCharImg(nextDeadPerson(recover2, 1), inter(0.25, 0.6, hprcBubbleAnimationTimer / 16), inter(44.75, 31.45, hprcBubbleAnimationTimer / 16));
+								// hprcBubbleAnimationTimer++;
+								// if (hprcBubbleAnimationTimer > 16) hprcBubbleAnimationTimer = 0;
+							// } else if (hprcBubbleAnimationTimer < 0) {
+								// drawHPRCBubbleCharImg(nextDeadPerson(recover2, -1), inter(0.25, 0.6, -hprcBubbleAnimationTimer / 16), inter(-44.75, -31.45, -hprcBubbleAnimationTimer / 16));
+								// drawHPRCBubbleCharImg(recover2, inter(0.6, 1, -hprcBubbleAnimationTimer / 16), inter(-31.45, 0, -hprcBubbleAnimationTimer / 16));
+								// drawHPRCBubbleCharImg(nextDeadPerson(recover2, 1), inter(1, 0.6, -hprcBubbleAnimationTimer / 16), inter(0, 31.45, -hprcBubbleAnimationTimer / 16));
+								// hprcBubbleAnimationTimer--;
+								// if (hprcBubbleAnimationTimer < -16) hprcBubbleAnimationTimer = 0;
+							// } else {
+								// drawHPRCBubbleCharImg(nextDeadPerson(recover2, -1), 0.6, -31.45);
+								// drawHPRCBubbleCharImg(recover2, 1, 0);
+								// drawHPRCBubbleCharImg(nextDeadPerson(recover2, 1), 0.6, 31.45);
+							// }
+						// } else if (HPRCBubbleFrame == 4 && hprcBubbleAnimationTimer <= 64) {
+							// if (hprcBubbleAnimationTimer > 30) ctx.globalAlpha = (-hprcBubbleAnimationTimer + 64) / 33;
+							// ctx.drawImage(svgHPRCBubble[3], -svgHPRCBubble[3].width / (scaleFactor*2), -svgHPRCBubble[3].height / scaleFactor, svgHPRCBubble[3].width / scaleFactor, svgHPRCBubble[3].height / scaleFactor);
+							// ctx.globalAlpha = 1;
+							// ctx.drawImage(svgHPRCBubble[4], -svgHPRCBubble[4].width / (scaleFactor*2), -svgHPRCBubble[4].height / scaleFactor, svgHPRCBubble[4].width / scaleFactor, svgHPRCBubble[4].height / scaleFactor);
+							// hprcBubbleAnimationTimer++;
+						// }
+						// ctx.restore();
 					}
 					if (char[i].y > levelHeight * 30 + 160 && char[i].charState >= 7) {
 						startDeath(i);
@@ -8381,12 +8392,12 @@ function draw() {
 			}
 
 			// This is an easter egg I added for The Wiki Camp 2. You can ignore it.
-			if (currentLevel == 52 && onRect(_xmouse, _ymouse, 674, 142, 30, 30)) {
-				onButton = true;
-				if (mousePressedLastFrame) {
-					window.open('https://camp2.rectangle.zone/index.php?title=5b_Challenge_Crystal');
-				}
-			}
+			// if (currentLevel == 52 && onRect(_xmouse, _ymouse, 674, 142, 30, 30)) {
+				// onButton = true;
+				// if (mousePressedLastFrame) {
+					// window.open('https://camp2.rectangle.zone/index.php?title=5b_Challenge_Crystal');
+				// }
+			// }
 
 			qTimer--;
 			x = -cameraX;
@@ -10568,14 +10579,14 @@ function draw() {
 	if (wipeTimer >= 60) wipeTimer = 0;
 	if (wipeTimer >= 1) wipeTimer++;
 
-	ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+	// ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
 	if (pmenuScreen == 2) {
-		drawLevelMapBorder();
+		// drawLevelMapBorder();
 	} else if (pmenuScreen == 3) {
-		if (cutScene == 1 || cutScene == 2) {
-			drawCutScene();
-		}
-		drawLevelButtons();
+		// if (cutScene == 1 || cutScene == 2) {
+			// drawCutScene();
+		// }
+		// drawLevelButtons();
 		if (menuScreen != 3) {
 			cameraX = 0;
 			cameraY = 0;
@@ -10583,21 +10594,21 @@ function draw() {
 			shakeY = 0;
 		}
 	}
-	if (whiteAlpha > 0 && screenFlashes) {
-		ctx.fillStyle = '#ffffff';
-		ctx.globalAlpha = whiteAlpha / 100;
-		ctx.fillRect(0, 0, cwidth, cheight);
-		ctx.globalAlpha = 1;
-	}
+	// if (whiteAlpha > 0 && screenFlashes) {
+		// ctx.fillStyle = '#ffffff';
+		// ctx.globalAlpha = whiteAlpha / 100;
+		// ctx.fillRect(0, 0, cwidth, cheight);
+		// ctx.globalAlpha = 1;
+	// }
 
-	if (draggingScrollbar) setCursor('grabbing');
-	else if (onScrollbar) setCursor('grab');
-	else if (onButton) setCursor('pointer');
-	else if (onTextBox) setCursor('text');
-	else setCursor('auto');
-	setHoverText();
+	// if (draggingScrollbar) setCursor('grabbing');
+	// else if (onScrollbar) setCursor('grab');
+	// else if (onButton) setCursor('pointer');
+	// else if (onTextBox) setCursor('text');
+	// else setCursor('auto');
+	// setHoverText();
 
-	ctxReal.drawImage(canvas, 0, 0, cwidth, cheight);
+	// ctxReal.drawImage(canvas, 0, 0, cwidth, cheight);
 
 	_frameCount++;
 	pmouseIsDown = mouseIsDown;
