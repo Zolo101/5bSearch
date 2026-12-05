@@ -23,6 +23,9 @@ export interface Character {
     y: number;
     vx: number;
     vy: number;
+    atEnd: number;
+    deathTimer: number;
+    charState: number; // 1 = dead
     [key: string]: unknown;
 }
 
@@ -31,23 +34,41 @@ export const Key = {
     Left: 37,
     Right: 39,
     Jump: 32, // Space
-    Up: 38,
-    Down: 40,
-    Switch: 90, // Z: switch character
-    Restart: 82 // R
+    Nothing: 31 // 31 for now, idk how I'd do idle
+    // Up: 38,
+    // Down: 40
+    // Switch: 90 // Z: switch character
+    // Restart: 82 // R
 } as const;
 export type KeyCode = (typeof Key)[keyof typeof Key];
 
+export function randomAction() {
+    const actionKeys = Object.keys(Key);
+    const picked_key = actionKeys[
+        Math.floor(Math.random() * actionKeys.length)
+    ] as keyof typeof Key;
+    return Key[picked_key] as KeyCode;
+}
+
 /** Start (or restart) a level, 0-indexed. */
-export function startLevel(level: number): void {
+export function startLevel(level: number) {
     playLevel(level);
 }
 
 /** Advance the game one frame with exactly these keys held down. */
-export function step(keys: readonly KeyCode[] = []): void {
+export function step(keys: readonly KeyCode[] = []) {
     _keysDown.fill(false);
     for (const key of keys) _keysDown[key] = true;
     draw();
+
+    // console.log(game.player);
+
+    return {
+        state: make_snapshot(),
+        reward: 0,
+        dead: game.player.deathTimer < 30 || game.player.charState === 1,
+        won: game.player.atEnd
+    };
 }
 
 /** Live view of the game state. Add getters here for any other 5b.js globals you need. */
@@ -64,17 +85,53 @@ export const game = {
 };
 
 // 5bSearch
+export type State = {
+    book_x: number;
+    book_y: number;
+};
+
+export type Snapshot = {
+    visited: number;
+    score: number;
+    traj: KeyCode[];
+    state: State;
+};
+
+export function restore_snapshot(s: Snapshot) {
+    // Restart level and go back
+    // We gotta do this incase book dies
+    startLevel(game.level);
+    for (const k of s.traj) step([k]);
+    // game.player.x = s.state.book_x;
+    // game.player.y = s.state.book_y;
+}
 
 /** Returns state of a game */
-export function get_snapshot() {}
+export function make_snapshot(): Snapshot {
+    return {
+        visited: 0,
+        score: 0,
+        traj: [],
+        state: {
+            book_x: game.player.x,
+            book_y: game.player.y
+        }
+    };
+}
+
+// 30 = tile, 1 = pixel
+// TODO: TBH we could probably get away with closer to 1
+// const cellSize = 30;
+const cellSize = 15;
+// const cellSize = 5;
 
 /** The key for a snapshot */
 export function get_cell_key() {
-    const k = {};
+    // const k = {};
+    //
+    // if (true) {
+    // k["book"] = [char[0].x, char[0].y];
+    // }
 
-    if (true) {
-        k["book"] = [char[0].x, char[0].y];
-    }
-
-    return k;
+    return [Math.floor(game.player.x / cellSize), Math.floor(game.player.y / cellSize)].toString();
 }

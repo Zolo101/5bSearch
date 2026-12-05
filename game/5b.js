@@ -16,7 +16,7 @@ performanceTest(()=>{
 // audio and mouse/touch input are skipped, and the game boots straight into headlessStartLevel
 // instead of the menus. Set globalThis.HEADLESS = true before loading 5b.js to force it in a browser.
 const headless = typeof document === "undefined" || globalThis.HEADLESS === true;
-let headlessStartLevel = 0; // 0-indexed
+let headlessStartLevel = 17; // 0-indexed
 // Skip dialogue the same way the game does for a cutscene you've already seen: its effects
 // (rescues, lever switches) still happen, but play carries on without waiting for Enter.
 // On by default when headless; set it in the browser too when replaying a headless run,
