@@ -17,15 +17,18 @@ performanceTest(()=>{
 // instead of the menus. Set globalThis.HEADLESS = true before loading 5b.js to force it in a browser.
 const headless = typeof document === "undefined" || globalThis.HEADLESS === true;
 
-// Currently beaten: 1 (no dialogue), 2, 3, 4, 7, 8, 11, 12, 14, 15, 16, 17, 18
-// Currently runs outta RAM:
-// 9 (cps 15, cs 30)
-// 10 (cps 30, cs 60)
-// 19 (cps 15, cs 60)
+// Currently beaten: 1 (no dialogue) - 4, 7 - 12, 14 - 21, 23, 25
+// Currently runs outta RAM or takes too long:
+// 5 (cps 15, cs 30)
+// 6 (cps 15, cs 30)
+// 13 (would probably take too long)
+// 22 (would probably take too long)
+// 24 (ram)
+// 26 (ram)
+// 27 (ram)
+// 28 (ram)
 
-// Haven't tried yet: 13
-
-let headlessStartLevel = 19;
+let headlessStartLevel = 25;
 // let headlessStartLevel = 24;
 // let headlessStartLevel = 13;
 

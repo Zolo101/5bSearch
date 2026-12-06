@@ -21,6 +21,7 @@ declare let charsAtEnd: number;
 declare let charCount2: number;
 declare let HPRC2: number; // index of the HPRC crank; 1000000 if the level has none
 declare let thisLevel: number[][]; // current tile ids, [y][x]
+declare let levelHeight: number; // in tiles
 declare const switchable: [number, number][][]; // per switch colour, the [x, y] of every tile it flips
 declare const switches: number[][]; // per switch colour, pairs of tile ids [a0, b0, a1, b1, ...]
 declare let tileFrames: { cf: number; playing: boolean; rotation: number }[][]; // per-tile animation/state, [y][x]
@@ -154,9 +155,20 @@ export type State = {
 export type Snapshot = {
     visited: number;
     score: number;
-    traj: KeyCode[][]; // Action[]
+    // The path here is stored as a chain instead of a full copy per snapshot: this snapshot was
+    // reached by playing `actions` from `parent`'s state. trajectory() rebuilds the whole thing.
+    parent: Snapshot | null;
+    actions: KeyCode[][];
+    depth: number; // frames from the level start, i.e. trajectory(this).length
     state: State;
 };
+
+/** Every action from the level start to this snapshot. */
+export function trajectory(s: Snapshot): KeyCode[][] {
+    const segments: KeyCode[][][] = [];
+    for (let at: Snapshot | null = s; at; at = at.parent) segments.push(at.actions);
+    return segments.reverse().flat();
+}
 
 // What a snapshot saves. Left out on purpose:
 // - fields fixed for the whole level (id, w, h, weight, h2, friction, speed, motionString, hasArms, ...)
@@ -273,14 +285,14 @@ export function make_snapshot(): Snapshot {
         data[o++] = f.rotation;
     }
 
-    return { visited: 0, score: 0, traj: [], state: { data, lists } };
+    return { visited: 0, score: 0, parent: null, actions: [], depth: 0, state: { data, lists } };
 }
 const EMPTY: number[] = [];
 
 export function restore_snapshot(s: Snapshot) {
     // simple ver if you think this is messing up
     // startLevel(game.level);
-    // for (const k of s.traj) step(k);
+    // for (const k of trajectory(s)) step(k);
 
     const { data, lists } = s.state;
     const chars = game.chars;
@@ -313,7 +325,7 @@ export function restore_snapshot(s: Snapshot) {
 // const cellSize = 60;
 // const cellSize = 15;
 const cellPlayableSize = 15;
-const cellSize = 30;
+const cellSize = 30; // >30 may cause the player to drop it, thinking nothing has changed
 
 const SWITCH_NAMES = ["Y", "B", "G", "?", "?", "C"]; // yellow, blue, green, (unused), (unused), conveyor
 
@@ -360,13 +372,24 @@ export function get_cell_key() {
         // key += `${i}@${Math.floor(char.x / cellPlayableSize)} ${Math.floor(char.y / cellPlayableSize)}>`;
         // key += `${Math.floor(char.x / cellPlayableSize)} ${Math.floor(char.y / cellPlayableSize)}>`;
         // } else
+        // A box that falls out of the level keeps falling forever and can never touch a tile again,
+        // so every off-level position is the same state. Without this, each frame of the fall
+        // made a new cell.
+        if (char.y > levelHeight * 30 + 30) {
+            key += "fell|";
+            continue;
+        }
+
         if (char.charState === 10) {
             key += `${Math.floor(char.x / cellPlayableSize)} ${Math.floor(char.y / cellPlayableSize)}`;
         } else {
             key += `${Math.floor(char.x / cellSize)} ${Math.floor(char.y / cellSize)}`;
         }
 
-        if (char.carriedBy !== -1) {
+        // Not being carried is 200 when the level starts and -1 after being put down, so check the
+        // range the game uses (5b.js: `carriedBy >= 0 && carriedBy <= 190`).
+        const carriedBy = char.carriedBy as number;
+        if (carriedBy >= 0 && carriedBy <= 190) {
             key += "^";
         }
 

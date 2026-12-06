@@ -6,86 +6,82 @@ import {
     randomAction,
     restore_snapshot,
     step,
+    trajectory,
     type KeyCode,
     type Snapshot,
     Key,
     randomMovementAction
 } from "./game.ts";
-
-const archive = new Map<string, Snapshot>();
+import { WeightedSampler } from "./sampler.ts";
 
 // The game is already loaded and sitting at the start of level 1 (game/5b.js: headlessStartLevel).
-function weightedChoice<T>(items: T[], weightFn: (e: T) => number, rand = Math.random) {
-    let total = 0;
-    const weights = new Array(items.length);
-    for (let i = 0; i < items.length; i++) {
-        weights[i] = weightFn(items[i]);
-        total += weights[i];
-    }
 
-    let r = rand() * total;
-    for (let i = 0; i < items.length; i++) {
-        r -= weights[i];
-        if (r < 0) return items[i];
-    }
-    return items[items.length - 1]; // guard against float rounding
+// The archive: one snapshot per cell. Snapshots live in an array so the sampler can pick one by
+// index; `slots` maps a cell key to its index there.
+const slots = new Map<string, number>();
+const snapshots: Snapshot[] = [];
+const sampler = new WeightedSampler();
+
+const weight = (s: Snapshot) => 1 / Math.sqrt(s.visited + 1);
+
+function add_snapshot(key: string, s: Snapshot) {
+    const slot = sampler.push(weight(s));
+    snapshots.push(s);
+    slots.set(key, slot);
 }
 
-function pick_snapshot() {
-    // const keys = [...archive.keys()];
-    const snapshots = [...archive.values()];
-    // const picked_key = keys[Math.floor(Math.random() * keys.length)] as string;
-    const picked_snapshot = weightedChoice(snapshots, (e) => 1 / Math.sqrt(e.visited + 1));
-
-    // let snapshot = archive.get(picked_key);
-    // if (snapshot === undefined) throw `Snapshot with key ${picked_key} is undefined`;
-
-    if (picked_snapshot === undefined) throw `Snapshot is undefined`;
-
-    // return snapshot;
-    return picked_snapshot;
+/** Put a better snapshot in an existing cell. The old one may still be another's parent. */
+function replace_snapshot(slot: number, s: Snapshot) {
+    snapshots[slot] = s;
+    sampler.set(slot, weight(s));
 }
 
+function visit(slot: number) {
+    const s = snapshots[slot]!;
+    s.visited++;
+    sampler.set(slot, weight(s));
+}
+
+/** Pick a snapshot's slot, favouring ones visited less. */
 function choose() {
-    return pick_snapshot();
+    return sampler.sample();
 }
 
 let done = false;
-let current_snapshot = make_snapshot();
-archive.set(get_cell_key(), current_snapshot);
+add_snapshot(get_cell_key(), make_snapshot());
 let previous_action = randomAction();
 let solution: KeyCode[][] = [];
 const K = 100; // 50 to 100. 50 was used first
 
 let steps = 0;
-let steps_per_action = 2; // we're not trying to tas...
+let steps_per_action = 3; // we're not trying to tas...
 let before_time = Date.now();
 
 console.log("Cell key looks like this:", get_cell_key());
 
 while (!done) {
     steps++;
-    if (steps % 1000 === 0) {
-        console.log("Steps:", steps, "Archive size:", archive.size);
+    if (steps % 10000 === 0) {
+        console.log("Steps:", steps, "Archive size:", snapshots.length);
     }
 
     // Select
-    current_snapshot = choose();
-    // current_snapshot is NOT a copy, it also changes whats in the archive
-    // so we must clone trajectory before adding to it
-    const traj = [...current_snapshot.traj];
-
-    current_snapshot.visited++;
+    const slot = choose();
+    const start = snapshots[slot]!;
+    visit(slot);
 
     // Go
-    restore_snapshot(current_snapshot);
+    restore_snapshot(start);
 
-    // Explore
-    let found_new = false;
-    for (let i = 0; i < K; i++) {
+    // Explore. New snapshots chain off the last one found in this run, so each stores only the
+    // actions since then rather than its whole trajectory.
+    let parent = start;
+    let segment: KeyCode[][] = [];
+    for (let i = 0; i < 50; i++) {
         let action = Math.random() > 0.95 ? randomAction() : previous_action;
 
         // Would cause repeated switching, so we stop that
+        // TODO: Those long pauses are very annoying but idk if i can just add it here
         if (
             previous_action[0] === Key.Switch ||
             previous_action[0] === Key.Up ||
@@ -98,33 +94,37 @@ while (!done) {
         // reward is for standing at the exit maybe but we're not doing policy
         for (let i = 0; i < steps_per_action - 1; i++) {
             step(action);
-            traj.push(action);
+            segment.push(action);
         }
-
         const { reward, dead, won } = step(action);
         // console.log(reward, dead, won);
 
         if (dead) break;
-        traj.push(action);
+        segment.push(action);
         // score += reward
         previous_action = action;
 
         // Update
-        let key = get_cell_key();
-        let old = archive.get(key);
-        if (old === undefined || traj.length < old.traj.length) {
-            found_new = true;
-            let new_snapshot = make_snapshot();
-            new_snapshot.traj = [...traj];
-            archive.set(key, new_snapshot);
+        const depth = parent.depth + segment.length;
+        const key = get_cell_key();
+        const old = slots.get(key);
+        if (old === undefined || depth < snapshots[old]!.depth) {
+            const s = make_snapshot();
+            s.parent = parent;
+            s.actions = segment;
+            s.depth = depth;
+            if (old === undefined) add_snapshot(key, s);
+            else replace_snapshot(old, s);
+            parent = s;
+            segment = [];
         } else {
-            old.visited++;
+            visit(old);
         }
 
         if (won) {
             done = true;
-            solution = traj;
-            console.log("Steps: ", steps, "Archive size:", archive.size);
+            solution = [...trajectory(parent), ...segment];
+            console.log("Steps: ", steps, "Archive size:", snapshots.length);
             break;
         }
     }
