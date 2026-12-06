@@ -1,11 +1,15 @@
 import {
+    game,
     get_cell_key,
+    startLevel,
     make_snapshot,
     randomAction,
     restore_snapshot,
     step,
     type KeyCode,
-    type Snapshot
+    type Snapshot,
+    Key,
+    randomMovementAction
 } from "./game.ts";
 
 const archive = new Map<string, Snapshot>();
@@ -50,19 +54,27 @@ let done = false;
 let current_snapshot = make_snapshot();
 archive.set(get_cell_key(), current_snapshot);
 let previous_action = randomAction();
-let solution: KeyCode[] = [];
+let solution: KeyCode[][] = [];
+const K = 100; // 50 to 100. 50 was used first
 
 let steps = 0;
+let steps_per_action = 2; // we're not trying to tas...
 let before_time = Date.now();
+
+console.log("Cell key looks like this:", get_cell_key());
 
 while (!done) {
     steps++;
     if (steps % 1000 === 0) {
-        console.log("Steps: ", steps, "Archive size:", archive.size);
+        console.log("Steps:", steps, "Archive size:", archive.size);
     }
 
     // Select
     current_snapshot = choose();
+    // current_snapshot is NOT a copy, it also changes whats in the archive
+    // so we must clone trajectory before adding to it
+    const traj = [...current_snapshot.traj];
+
     current_snapshot.visited++;
 
     // Go
@@ -70,25 +82,40 @@ while (!done) {
 
     // Explore
     let found_new = false;
-    for (let i = 0; i < 50; i++) {
+    for (let i = 0; i < K; i++) {
         let action = Math.random() > 0.95 ? randomAction() : previous_action;
 
+        // Would cause repeated switching, so we stop that
+        if (
+            previous_action[0] === Key.Switch ||
+            previous_action[0] === Key.Up ||
+            previous_action[0] === Key.Down ||
+            previous_action[0] === Key.Jump ||
+            previous_action.length === 2 // LJ, RJ
+        )
+            action = randomMovementAction();
+
         // reward is for standing at the exit maybe but we're not doing policy
-        const { state, reward, dead, won } = step([action]);
-        // console.log(state, reward, dead, won);
+        for (let i = 0; i < steps_per_action - 1; i++) {
+            step(action);
+            traj.push(action);
+        }
+
+        const { reward, dead, won } = step(action);
+        // console.log(reward, dead, won);
 
         if (dead) break;
-        current_snapshot.traj.push(action);
+        traj.push(action);
         // score += reward
         previous_action = action;
 
         // Update
         let key = get_cell_key();
         let old = archive.get(key);
-        if (old === undefined || current_snapshot.traj.length < old.traj.length) {
+        if (old === undefined || traj.length < old.traj.length) {
             found_new = true;
             let new_snapshot = make_snapshot();
-            new_snapshot.traj = [...current_snapshot.traj];
+            new_snapshot.traj = [...traj];
             archive.set(key, new_snapshot);
         } else {
             old.visited++;
@@ -96,7 +123,7 @@ while (!done) {
 
         if (won) {
             done = true;
-            solution = current_snapshot.traj;
+            solution = traj;
             console.log("Steps: ", steps, "Archive size:", archive.size);
             break;
         }
@@ -105,27 +132,40 @@ while (!done) {
 
 function formatKeys() {
     const sequences = [];
-    for (const k of solution) {
+    for (const action of solution) {
         let str = "";
-        switch (k) {
-            case 37:
-                str = "L";
-                break;
+        for (const k of action) {
+            switch (k) {
+                case 37:
+                    str += "L";
+                    break;
 
-            case 39:
-                str = "R";
-                break;
+                case 39:
+                    str += "R";
+                    break;
 
-            case 32:
-                str = "J";
-                break;
+                case 32:
+                    str += "J";
+                    break;
 
-            case 31:
-                str = "-";
-                break;
+                case 31:
+                    str += "-";
+                    break;
 
-            default:
-                throw "Unknown key";
+                case 38:
+                    str += "U";
+                    break;
+
+                case 40:
+                    str += "D";
+                    break;
+
+                case 90:
+                    str += "Z";
+                    break;
+                default:
+                    throw "Unknown key";
+            }
         }
         sequences.push(str);
     }
@@ -134,7 +174,16 @@ function formatKeys() {
 }
 let after_time = Date.now();
 
+// verify it actually beats the level...
+function replayWins() {
+    startLevel(game.level);
+    for (const action of solution) if (step(action).won) return true;
+    return false;
+}
+
 console.log("Done!");
+if (!replayWins())
+    console.warn("WARNING: solution does not win when replayed from the level start");
 // For https://whirli.ng/HTML5b/
 const format = formatKeys();
 console.log(format);
@@ -146,6 +195,3 @@ console.log(
     "seconds"
 );
 console.log("Time taken:", (after_time - before_time) / 1000, "seconds");
-
-// 25.8k steps, 670 snapshots, cell size 30 for level 12
-// 62k steps, 15351 snapshots, cell size 5 for level 12

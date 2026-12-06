@@ -17,6 +17,14 @@ declare const _keysDown: boolean[];
 declare let char: Character[];
 declare let control: number;
 declare let currentLevel: number;
+declare let charsAtEnd: number;
+declare let charCount2: number;
+declare let HPRC2: number; // index of the HPRC crank; 1000000 if the level has none
+declare let thisLevel: number[][]; // current tile ids, [y][x]
+declare const switchable: [number, number][][]; // per switch colour, the [x, y] of every tile it flips
+declare const switches: number[][]; // per switch colour, pairs of tile ids [a0, b0, a1, b1, ...]
+declare let tileFrames: { cf: number; playing: boolean; rotation: number }[][]; // per-tile animation/state, [y][x]
+declare const blockProperties: number[][]; // per tile id; [11] is 1-12 for levers, 13+ for buttons
 
 export interface Character {
     x: number;
@@ -25,7 +33,8 @@ export interface Character {
     vy: number;
     atEnd: number;
     deathTimer: number;
-    charState: number; // 1 = dead
+    charState: number; // 10 = playable, 9 = rescuable, 2 = being recovered, 1 = dead
+    hasArms: boolean;
     [key: string]: unknown;
 }
 
@@ -34,20 +43,41 @@ export const Key = {
     Left: 37,
     Right: 39,
     Jump: 32, // Space
-    Nothing: 31 // 31 for now, idk how I'd do idle
-    // Up: 38,
-    // Down: 40
-    // Switch: 90 // Z: switch character
+    Nothing: 31, // 31 for now, idk how I'd do idle
+    Up: 38,
+    Down: 40,
+    Switch: 90 // Z: switch character
     // Restart: 82 // R
 } as const;
+
+export const Actions = {
+    "-": [Key.Nothing],
+    L: [Key.Left],
+    R: [Key.Right],
+    J: [Key.Jump],
+    LJ: [Key.Left, Key.Jump],
+    RJ: [Key.Right, Key.Jump],
+    U: [Key.Up],
+    D: [Key.Down],
+    Z: [Key.Switch]
+};
 export type KeyCode = (typeof Key)[keyof typeof Key];
 
-export function randomAction() {
-    const actionKeys = Object.keys(Key);
-    const picked_key = actionKeys[
+export function randomAction(): KeyCode[] {
+    const actionKeys = Object.keys(Actions);
+    const picked_action = actionKeys[
         Math.floor(Math.random() * actionKeys.length)
-    ] as keyof typeof Key;
-    return Key[picked_key] as KeyCode;
+    ] as keyof typeof Actions;
+    return Actions[picked_action];
+}
+
+export function randomMovementAction(): KeyCode[] {
+    // const actionKeys = ["-", "L", "R", "J", "LJ", "RJ"];
+    const actionKeys = ["-", "L", "R"];
+    const picked_action = actionKeys[
+        Math.floor(Math.random() * actionKeys.length)
+    ] as keyof typeof Actions;
+    return Actions[picked_action];
 }
 
 /** Start (or restart) a level, 0-indexed. */
@@ -64,15 +94,39 @@ export function step(keys: readonly KeyCode[] = []) {
     // console.log(game.player);
 
     return {
-        state: make_snapshot(),
         reward: 0,
-        dead: game.player.deathTimer < 30 || game.player.charState === 1,
-        won: game.player.atEnd
+        dead: isStuck(),
+        won: game.numCharactersAtEnd >= game.charactersNeededToWin
     };
+}
+
+/** Playable or rescuable, and not in the middle of dying. */
+function isLiving(c: Character) {
+    return c.charState >= 9 && c.deathTimer >= 30;
+}
+
+export function isStuck() {
+    const living = game.chars.filter(isLiving);
+    if (living.length >= game.charactersNeededToWin) return false;
+
+    // Someone needed has died. With an HPRC in the level they can be brought back, but only by a
+    // living playable character with arms, since that's who can work the crank.
+    if (game.hasHPRC && living.some((c) => c.charState === 10 && c.hasArms)) return false;
+
+    return true;
 }
 
 /** Live view of the game state. Add getters here for any other 5b.js globals you need. */
 export const game = {
+    get numCharactersAtEnd() {
+        return charsAtEnd;
+    },
+    get charactersNeededToWin() {
+        return charCount2;
+    },
+    get hasHPRC() {
+        return HPRC2 < 1000000;
+    },
     get chars() {
         return char;
     },
@@ -85,53 +139,240 @@ export const game = {
 };
 
 // 5bSearch
+/**
+ * Everything the physics needs to carry on from a frame, packed into numbers:
+ * - `data`: scalar globals, then each character's dynamic fields, then the tiles that can change
+ *   (switch blocks in thisLevel, and button/lever state in tileFrames).
+ * - `lists`: each character's stoodOnBy and (flattened) buttonsPressed, or null when all are empty,
+ *   which is most frames.
+ */
 export type State = {
-    book_x: number;
-    book_y: number;
+    data: Float64Array;
+    lists: number[][] | null;
 };
 
 export type Snapshot = {
     visited: number;
     score: number;
-    traj: KeyCode[];
+    traj: KeyCode[][]; // Action[]
     state: State;
 };
 
-export function restore_snapshot(s: Snapshot) {
-    // Restart level and go back
-    // We gotta do this incase book dies
-    startLevel(game.level);
-    for (const k of s.traj) step([k]);
-    // game.player.x = s.state.book_x;
-    // game.player.y = s.state.book_y;
+// What a snapshot saves. Left out on purpose:
+// - fields fixed for the whole level (id, w, h, weight, h2, friction, speed, motionString, hasArms, ...)
+// - fields only the renderer reads, which headless mode never runs (frame, poseTimer, leg*, expr,
+//   burstFrame, diaMouthFrame, acidDropTimer, legAnimationFrame, doorLightFade, doorLightFadeDire)
+// If a restored run ever diverges from a replay, a field missing from these lists is the first suspect.
+const GLOBAL_NUMS = [
+    "levelTimer",
+    "control",
+    "charsAtEnd",
+    "recover2",
+    "recoverTimer",
+    "qTimer",
+    "cornerHangTimer",
+    "goal"
+];
+const GLOBAL_BOOLS = ["recover", "qPress", "upPress", "downPress", "gotThisCoin"];
+const CHAR_NUMS = [
+    "x",
+    "y",
+    "px",
+    "py",
+    "vx",
+    "vy",
+    "dire",
+    "carryObject",
+    "carriedBy",
+    "landTimer",
+    "deathTimer",
+    "charState",
+    "standingOn",
+    "weight2",
+    "fricGoal",
+    "justChanged",
+    "pcharState",
+    "submerged",
+    "temp",
+    "heated"
+];
+const CHAR_BOOLS = ["onob", "carry", "atEnd"];
+const GLOBAL_COUNT = GLOBAL_NUMS.length + GLOBAL_BOOLS.length;
+const CHAR_STRIDE = CHAR_NUMS.length + CHAR_BOOLS.length;
+
+// Indirect eval runs at global scope, where it can see 5b.js's top-level `let`s. Generating the
+// copy loops once as straight-line code avoids a per-field lookup (and an eval) on every snapshot.
+const ev = globalThis.eval; // called by another name, so it is an indirect (global-scope) eval
+const readGlobals: (out: Float64Array) => void = ev(
+    `(out) => { ${[...GLOBAL_NUMS, ...GLOBAL_BOOLS].map((g, i) => `out[${i}] = +${g};`).join(" ")} }`
+);
+const writeGlobals: (src: Float64Array) => void = ev(
+    `(src) => { ${[
+        ...GLOBAL_NUMS.map((g, i) => `${g} = src[${i}];`),
+        ...GLOBAL_BOOLS.map((g, i) => `${g} = src[${GLOBAL_NUMS.length + i}] !== 0;`)
+    ].join(" ")} }`
+);
+const readChar = new Function(
+    "c",
+    "out",
+    "o",
+    [...CHAR_NUMS, ...CHAR_BOOLS].map((f, i) => `out[o + ${i}] = +c.${f};`).join(" ")
+) as (c: Character, out: Float64Array, o: number) => void;
+const writeChar = new Function(
+    "c",
+    "src",
+    "o",
+    [
+        ...CHAR_NUMS.map((f, i) => `c.${f} = src[o + ${i}];`),
+        ...CHAR_BOOLS.map((f, i) => `c.${f} = src[o + ${CHAR_NUMS.length + i}] !== 0;`)
+    ].join(" ")
+) as (c: Character, src: Float64Array, o: number) => void;
+
+/** Tiles whose state can change during play, worked out once per level. */
+let tiles = { level: -1, switchXY: [] as number[], frameXY: [] as number[] };
+function changingTiles() {
+    if (tiles.level === currentLevel) return tiles;
+    // Switch blocks: the only tiles leverSwitch() rewrites in thisLevel.
+    const switchXY: number[] = [];
+    for (const group of switchable) if (group) for (const [x, y] of group) switchXY.push(x, y);
+    // Levers (blockProperties[..][11] 1-12) and buttons (13+): the physics reads a lever's
+    // tileFrames rotation and a button's cf. Every other tileFrames field is only animation.
+    const frameXY: number[] = [];
+    for (let y = 0; y < thisLevel.length; y++)
+        for (let x = 0; x < thisLevel[y]!.length; x++)
+            if (blockProperties[thisLevel[y]![x]!]![11]! >= 1) frameXY.push(x, y);
+    return (tiles = { level: currentLevel, switchXY, frameXY });
 }
 
-/** Returns state of a game */
 export function make_snapshot(): Snapshot {
-    return {
-        visited: 0,
-        score: 0,
-        traj: [],
-        state: {
-            book_x: game.player.x,
-            book_y: game.player.y
+    const chars = game.chars;
+    const { switchXY, frameXY } = changingTiles();
+    const data = new Float64Array(
+        GLOBAL_COUNT + chars.length * CHAR_STRIDE + switchXY.length / 2 + frameXY.length
+    );
+
+    readGlobals(data);
+    let o = GLOBAL_COUNT;
+    let lists: number[][] | null = null;
+    for (let i = 0; i < chars.length; i++, o += CHAR_STRIDE) {
+        const c = chars[i]!;
+        readChar(c, data, o);
+        const on = c.stoodOnBy as number[];
+        const buttons = c.buttonsPressed as [number, number][];
+        if (on.length || buttons.length) {
+            lists ??= new Array(chars.length * 2).fill(EMPTY);
+            lists[i * 2] = on.slice();
+            lists[i * 2 + 1] = buttons.flat();
         }
-    };
+    }
+    for (let k = 0; k < switchXY.length; k += 2)
+        data[o++] = thisLevel[switchXY[k + 1]!]![switchXY[k]!]!;
+    for (let k = 0; k < frameXY.length; k += 2) {
+        const f = tileFrames[frameXY[k + 1]!]![frameXY[k]!]!;
+        data[o++] = f.cf;
+        data[o++] = f.rotation;
+    }
+
+    return { visited: 0, score: 0, traj: [], state: { data, lists } };
+}
+const EMPTY: number[] = [];
+
+export function restore_snapshot(s: Snapshot) {
+    // simple ver if you think this is messing up
+    // startLevel(game.level);
+    // for (const k of s.traj) step(k);
+
+    const { data, lists } = s.state;
+    const chars = game.chars;
+    const { switchXY, frameXY } = changingTiles();
+
+    writeGlobals(data);
+    let o = GLOBAL_COUNT;
+    for (let i = 0; i < chars.length; i++, o += CHAR_STRIDE) {
+        const c = chars[i]!;
+        writeChar(c, data, o);
+        // Always build new arrays: the game pushes into these, and must not touch the archive's.
+        c.stoodOnBy = lists ? lists[i * 2]!.slice() : [];
+        const flat = lists ? lists[i * 2 + 1]! : EMPTY;
+        const buttons: [number, number][] = [];
+        for (let k = 0; k < flat.length; k += 2) buttons.push([flat[k]!, flat[k + 1]!]);
+        c.buttonsPressed = buttons;
+    }
+    for (let k = 0; k < switchXY.length; k += 2)
+        thisLevel[switchXY[k + 1]!]![switchXY[k]!] = data[o++]!;
+    for (let k = 0; k < frameXY.length; k += 2) {
+        const f = tileFrames[frameXY[k + 1]!]![frameXY[k]!]!;
+        f.cf = data[o++]!;
+        f.rotation = data[o++]!;
+    }
 }
 
 // 30 = tile, 1 = pixel
 // TODO: TBH we could probably get away with closer to 1
 // const cellSize = 30;
-const cellSize = 15;
-// const cellSize = 5;
+// const cellSize = 60;
+// const cellSize = 15;
+const cellPlayableSize = 15;
+const cellSize = 30;
+
+const SWITCH_NAMES = ["Y", "B", "G", "?", "?", "C"]; // yellow, blue, green, (unused), (unused), conveyor
+
+/**
+ * One letter per switch colour present in the level, followed by 0 or 1 for which way its blocks
+ * currently are, e.g. "Y1G0". Every tile of a colour flips at once between the two ids of a pair
+ * in switches[j], so the first tile's position in that pair stands for the whole colour.
+ */
+export function switch_state_key() {
+    let key = "";
+    for (let j = 0; j < switchable.length; j++) {
+        const first = switchable[j]?.[0];
+        if (!first) continue; // colour not used in this level
+        const [x, y] = first;
+        const index = switches[j]!.indexOf(thisLevel[y]![x]!);
+        key += `${SWITCH_NAMES[j]}${index % 2}`;
+    }
+    return key;
+}
 
 /** The key for a snapshot */
 export function get_cell_key() {
+    // console.log(game.chars);
+
     // const k = {};
     //
     // if (true) {
     // k["book"] = [char[0].x, char[0].y];
     // }
 
-    return [Math.floor(game.player.x / cellSize), Math.floor(game.player.y / cellSize)].toString();
+    let key = "";
+    const chars = game.chars.filter(
+        // (c) => !(c.charState >= 3 && c.charState <= 5) || c.charState !== 8
+        (c) => !(c.charState >= 3 && c.charState <= 5) && c.charState !== 8
+    );
+
+    key += `${control}|${switch_state_key()}|`;
+
+    // TODO: Give the main characters a lower cell size?
+    for (let i = 0; i < chars.length; i++) {
+        const char = chars[i]!;
+        // if (control !== i) continue;
+        // key == ""
+        // key += `${i}@${Math.floor(char.x / cellPlayableSize)} ${Math.floor(char.y / cellPlayableSize)}>`;
+        // key += `${Math.floor(char.x / cellPlayableSize)} ${Math.floor(char.y / cellPlayableSize)}>`;
+        // } else
+        if (char.charState === 10) {
+            key += `${Math.floor(char.x / cellPlayableSize)} ${Math.floor(char.y / cellPlayableSize)}`;
+        } else {
+            key += `${Math.floor(char.x / cellSize)} ${Math.floor(char.y / cellSize)}`;
+        }
+
+        if (char.carriedBy !== -1) {
+            key += "^";
+        }
+
+        key += "|";
+    }
+
+    // console.log(key);
+    return key;
 }

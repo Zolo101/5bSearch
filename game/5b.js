@@ -16,7 +16,19 @@ performanceTest(()=>{
 // audio and mouse/touch input are skipped, and the game boots straight into headlessStartLevel
 // instead of the menus. Set globalThis.HEADLESS = true before loading 5b.js to force it in a browser.
 const headless = typeof document === "undefined" || globalThis.HEADLESS === true;
-let headlessStartLevel = 17; // 0-indexed
+
+// Currently beaten: 1 (no dialogue), 2, 3, 4, 7, 8, 11, 12, 14, 15, 16, 17, 18
+// Currently runs outta RAM:
+// 9 (cps 15, cs 30)
+// 10 (cps 30, cs 60)
+// 19 (cps 15, cs 60)
+
+// Haven't tried yet: 13
+
+let headlessStartLevel = 19;
+// let headlessStartLevel = 24;
+// let headlessStartLevel = 13;
+
 // Skip dialogue the same way the game does for a cutscene you've already seen: its effects
 // (rescues, lever switches) still happen, but play carries on without waiting for Enter.
 // On by default when headless; set it in the browser too when replaying a headless run,
@@ -17254,7 +17266,7 @@ function setup() {
     } else if (headless) {
         // Headless: the menus can't be clicked without rendering, so jump straight into a level.
         // The frame loop isn't started either; the host steps the game by calling draw() itself.
-        playLevel(headlessStartLevel);
+        playLevel(headlessStartLevel - 1);
     } else {
         rAF60fps();
     }
