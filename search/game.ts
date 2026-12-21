@@ -1,8 +1,19 @@
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
+import type { Snapshot } from "../shared/snapshot";
 
 const gameDir = new URL("../game/", import.meta.url);
 const gameFile = new URL("5b.js", gameDir);
+
+const levelArg = process.argv[2];
+if (levelArg !== undefined) {
+    const level = Number(levelArg);
+    if (!Number.isInteger(level) || level < 1) {
+        console.error(`Invalid level "${levelArg}": expected a positive integer (1-indexed)`);
+        process.exit(1);
+    }
+    (globalThis as any).HEADLESS_START_LEVEL = level;
+}
 
 // 5b.js is a classic browser script, not a module, so it can't be imported. Running it as a global
 // script instead makes its top-level let/const/functions globals of this process (the `declare`s
@@ -14,9 +25,12 @@ declare function loadingScreen(baseUrl?: string): Promise<void>;
 declare function playLevel(level: number): void;
 declare function draw(): void;
 declare const _keysDown: boolean[];
+declare let headlessStartLevel: number; // 1-indexed level the headless game boots into
 declare let char: Character[];
 declare let control: number;
 declare let currentLevel: number;
+declare let levelTimer: number;
+declare let wipeTimer: number;
 declare let charsAtEnd: number;
 declare let charCount2: number;
 declare let HPRC2: number; // index of the HPRC crank; 1000000 if the level has none
@@ -51,6 +65,7 @@ export const Key = {
     // Restart: 82 // R
 } as const;
 
+// might need to prebuild all combos
 export const Actions = {
     "-": [Key.Nothing],
     L: [Key.Left],
@@ -58,10 +73,26 @@ export const Actions = {
     J: [Key.Jump],
     LJ: [Key.Left, Key.Jump],
     RJ: [Key.Right, Key.Jump],
+
+    // TODO: maybe disable these if there is nothing to pickup or a entity isnt near
+    RU: [Key.Right, Key.Up],
+    LU: [Key.Left, Key.Up],
+
+    RD: [Key.Right, Key.Down],
+    LD: [Key.Left, Key.Down],
+
+    RJU: [Key.Right, Key.Jump, Key.Up],
+    LJU: [Key.Left, Key.Jump, Key.Up],
+
+    RJD: [Key.Right, Key.Jump, Key.Down],
+    LJD: [Key.Left, Key.Jump, Key.Down],
+
     U: [Key.Up],
-    D: [Key.Down],
-    Z: [Key.Switch]
+    D: [Key.Down]
+    //TODO: Only for levels that have multiple playable characters
+    // Z: [Key.Switch]
 };
+
 export type KeyCode = (typeof Key)[keyof typeof Key];
 
 export function randomAction(): KeyCode[] {
@@ -101,6 +132,22 @@ export function step(keys: readonly KeyCode[] = []) {
     };
 }
 
+/** Replay through the exit, stopping just before draw() loads the next level. */
+export function replayFrames(solution: readonly (readonly KeyCode[])[]): number | undefined {
+    startLevel(game.level);
+    for (const action of solution) {
+        if (!step(action).won) continue;
+
+        // The winning draw starts the wipe and advances it from 1 to 2.
+        // HTML5b finishes the level when the next draw starts with wipeTimer == 30.
+        while (wipeTimer < 30) {
+            if (!step().won) return undefined;
+        }
+        return levelTimer;
+    }
+    return undefined;
+}
+
 /** Playable or rescuable, and not in the middle of dying. */
 function isLiving(c: Character) {
     return c.charState >= 9 && c.deathTimer >= 30;
@@ -136,39 +183,13 @@ export const game = {
     },
     get level() {
         return currentLevel;
+    },
+    get headlessStartLevel() {
+        return headlessStartLevel;
     }
 };
 
 // 5bSearch
-/**
- * Everything the physics needs to carry on from a frame, packed into numbers:
- * - `data`: scalar globals, then each character's dynamic fields, then the tiles that can change
- *   (switch blocks in thisLevel, and button/lever state in tileFrames).
- * - `lists`: each character's stoodOnBy and (flattened) buttonsPressed, or null when all are empty,
- *   which is most frames.
- */
-export type State = {
-    data: Float64Array;
-    lists: number[][] | null;
-};
-
-export type Snapshot = {
-    visited: number;
-    score: number;
-    // The path here is stored as a chain instead of a full copy per snapshot: this snapshot was
-    // reached by playing `actions` from `parent`'s state. trajectory() rebuilds the whole thing.
-    parent: Snapshot | null;
-    actions: KeyCode[][];
-    depth: number; // frames from the level start, i.e. trajectory(this).length
-    state: State;
-};
-
-/** Every action from the level start to this snapshot. */
-export function trajectory(s: Snapshot): KeyCode[][] {
-    const segments: KeyCode[][][] = [];
-    for (let at: Snapshot | null = s; at; at = at.parent) segments.push(at.actions);
-    return segments.reverse().flat();
-}
 
 // What a snapshot saves. Left out on purpose:
 // - fields fixed for the whole level (id, w, h, weight, h2, friction, speed, motionString, hasArms, ...)
@@ -177,6 +198,7 @@ export function trajectory(s: Snapshot): KeyCode[][] {
 // If a restored run ever diverges from a replay, a field missing from these lists is the first suspect.
 const GLOBAL_NUMS = [
     "levelTimer",
+    "wipeTimer",
     "control",
     "charsAtEnd",
     "recover2",
@@ -324,8 +346,8 @@ export function restore_snapshot(s: Snapshot) {
 // const cellSize = 30;
 // const cellSize = 60;
 // const cellSize = 15;
-const cellPlayableSize = 15;
-const cellSize = 30; // >30 may cause the player to drop it, thinking nothing has changed
+// const cellPlayableSize = 15;
+// const cellSize = 30; // >30 may cause the player to drop it, thinking nothing has changed
 
 const SWITCH_NAMES = ["Y", "B", "G", "?", "?", "C"]; // yellow, blue, green, (unused), (unused), conveyor
 
@@ -346,8 +368,19 @@ export function switch_state_key() {
     return key;
 }
 
+// rounding the positions
+type KeyOptions = {
+    cellPlayableSize: number; // playable characters
+    cellSize: number; // everything else
+};
+
+const defaultKeyOptions = {
+    cellPlayableSize: 15,
+    cellSize: 30
+} as KeyOptions;
+
 /** The key for a snapshot */
-export function get_cell_key() {
+export function get_cell_key(options: KeyOptions = defaultKeyOptions) {
     // console.log(game.chars);
 
     // const k = {};
@@ -381,9 +414,9 @@ export function get_cell_key() {
         }
 
         if (char.charState === 10) {
-            key += `${Math.floor(char.x / cellPlayableSize)} ${Math.floor(char.y / cellPlayableSize)}`;
+            key += `${Math.floor(char.x / options.cellPlayableSize)} ${Math.floor(char.y / options.cellPlayableSize)}`;
         } else {
-            key += `${Math.floor(char.x / cellSize)} ${Math.floor(char.y / cellSize)}`;
+            key += `${Math.floor(char.x / options.cellSize)} ${Math.floor(char.y / options.cellSize)}`;
         }
 
         // Not being carried is 200 when the level starts and -1 after being put down, so check the

@@ -28,7 +28,7 @@ const headless = typeof document === "undefined" || globalThis.HEADLESS === true
 // 27 (ram)
 // 28 (ram)
 
-let headlessStartLevel = 25;
+let headlessStartLevel = globalThis.HEADLESS_START_LEVEL ?? 2;
 // let headlessStartLevel = 24;
 // let headlessStartLevel = 13;
 
