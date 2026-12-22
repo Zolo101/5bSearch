@@ -65,29 +65,6 @@ export default class Mutator {
             Mutator.removeWait,
             Mutator.combineAction
         ]);
-        let r = Math.random();
-
-        // TODO: Maybe have this be based on the number of steps in a frame
-        // Have it higher the longer it takes
-        if (r > 0.75) {
-            return Mutator.trimRandom;
-            // } else if (r > 0.35) {
-            // return Mutator.modifyRepeatMovements;
-        } else {
-            return pick([
-                Mutator.shiftJump,
-                Mutator.shiftInteract,
-                Mutator.shiftActionGroup,
-                Mutator.flipJump,
-                Mutator.changeMovement,
-                Mutator.flipMovement,
-                Mutator.removeWait,
-                Mutator.combineAction
-            ]);
-            // return Mutator.modifyRepeatMovements;
-            // } else {
-            // return Mutator.randomActions;
-        }
     }
 
     // removes a random amount of consecutive inputs

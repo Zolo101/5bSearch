@@ -14,9 +14,12 @@ Level | Frames | WR?
 
 optimising tas WRs
 Level | Frames | WR?
-5 | 776 | -8
+2 | 231 | Tied
+3 | 245 | Tied
+4 | 209 | Tied
+5 | 766 | -18
 6 | 495 | -4
 7 | 781 | -2
 8 | 513 | Tied
-9 | 656 | -2
+9 | 653 | -5
 53 | 144 | -1
