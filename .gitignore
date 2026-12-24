@@ -33,6 +33,14 @@ report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
 # Finder (MacOS) folder config
 .DS_Store
 
-# Result .txt
-optimise/results/*
-search/results/*
+# Result input sequences .txt
+results
+
+# Benchmark creator
+util/bench.ts
+util/chart.ts
+bench.json
+
+# Binaries
+5bsearch
+5boptimise
