@@ -1,9 +1,13 @@
+import { existsSync } from "node:fs";
+import { dirname, join } from "node:path";
 import vm from "node:vm";
-import { fileURLToPath } from "node:url";
 import type { Snapshot } from "../shared/snapshot";
 
-const gameDir = new URL("../game/", import.meta.url);
-const gameFile = new URL("5b.js", gameDir);
+import { pathToFileURL } from "node:url";
+// @ts-ignore: imported as text, not as a module
+import gameSource from "../game/5b.js" with { type: "text" };
+// @ts-ignore: resolves to a file path
+import levelsPath from "../game/data/levels.txt" with { type: "file" };
 
 const levelArg = process.argv[2];
 if (levelArg !== undefined) {
@@ -15,13 +19,26 @@ if (levelArg !== undefined) {
     (globalThis as any).HEADLESS_START_LEVEL = level;
 }
 
-// 5b.js is a classic browser script, not a module, so it can't be imported. Running it as a global
-// script instead makes its top-level let/const/functions globals of this process (the `declare`s
-// below tell TypeScript about the ones we use). With no `document`, it starts in headless mode.
-vm.runInThisContext(await Bun.file(gameFile).text(), { filename: fileURLToPath(gameFile) });
-await loadingScreen(gameDir.href);
+// 5b.js is a browser script so we gotta be weird
+vm.runInThisContext(gameSource as unknown as string, { filename: "5b.js" });
 
-declare function loadingScreen(baseUrl?: string): Promise<void>;
+// A levels.txt next to the compiled executable replaces the embedded one. When running from source,
+// process.execPath is bun itself, so this doesn't apply: edit game/data/levels.txt instead.
+const isCompiled = Bun.embeddedFiles.length > 0;
+const customLevels = join(dirname(process.execPath), "levels.txt");
+const useCustomLevels = isCompiled && existsSync(customLevels);
+if (useCustomLevels) console.log("Using levels from", customLevels);
+try {
+    await loadingScreen(pathToFileURL(useCustomLevels ? customLevels : levelsPath).href);
+} catch (e) {
+    console.error(
+        `Couldn't load ${useCustomLevels ? customLevels : "levels.txt"}:`,
+        (e as Error).message
+    );
+    process.exit(1);
+}
+
+declare function loadingScreen(levelsUrl?: string): Promise<void>;
 declare function playLevel(level: number): void;
 declare function draw(): void;
 declare const _keysDown: boolean[];

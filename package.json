@@ -1,15 +1,17 @@
 {
-  "name": "search",
-  "module": "index.ts",
-  "type": "module",
-  "private": true,
-  "scripts": {
-    "typecheck": "bun check"
-  },
-  "devDependencies": {
-    "@types/bun": "latest"
-  },
-  "peerDependencies": {
-    "typescript": "^7"
-  }
+    "name": "search",
+    "module": "index.ts",
+    "type": "module",
+    "private": true,
+    "scripts": {
+        "typecheck": "bun check",
+        "compile:search": "bun build --compile search/index.ts --outfile 5bsearch",
+        "compile:optimiser": "bun build --compile optimise/index.ts --outfile 5boptimise"
+    },
+    "devDependencies": {
+        "@types/bun": "latest"
+    },
+    "peerDependencies": {
+        "typescript": "^7"
+    }
 }

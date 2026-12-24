@@ -323,6 +323,8 @@ function getTimer() {
 }
 
 function charAt(j) {
+    // Without this, looking for the end of a line in a malformed levels.txt never stops.
+    if (j + levelStart >= levelsString.length) throw new Error("the file ends partway through a level");
     return levelsString.charCodeAt(j + levelStart) - 48;
 }
 
@@ -340,19 +342,21 @@ function tileAt(j, i, y) {
 
 // Load Level Data
 function loadLevels() {
-    levelCount = 53;
-    levels = new Array(levelCount);
-    startLocations = new Array(levelCount);
-    bgs = new Array(levelCount);
-    dialogueChar = new Array(levelCount);
-    dialogueText = new Array(levelCount);
-    dialogueFace = new Array(levelCount);
-    levelName = new Array(levelCount);
-    mdao = new Array(levelCount);
+    // The offsets below assume one blank line before each level and CRLF line endings.
+    levelsString = "\r\n" + levelsString.trim().replace(/\r?\n/g, "\r\n") + "\r\n";
+    levels = [];
+    startLocations = [];
+    bgs = [];
+    dialogueChar = [];
+    dialogueText = [];
+    dialogueFace = [];
+    levelName = [];
+    mdao = [];
     mdao2 = 0;
     levelStart = 0;
 
-    for (let i = 0; i < levelCount; i++) {
+    // Read however many levels the file has
+    for (let i = 0; levelStart < levelsString.length; i++) {
         levelStart += 2;
 
         // Read Level Name
@@ -443,6 +447,7 @@ function loadLevels() {
         mdao[i] = mdao2;
         levelStart += 8;
     }
+    levelCount = levels.length;
 }
 
 function loadLevelpack(levelData) {
@@ -10916,9 +10921,8 @@ function getPixelRatio(quality) {
     return 2 ** (Math.round(Math.log2(headless ? 1 : window.devicePixelRatio)) + quality);
 }
 
-// baseUrl is where the game folder is, for when 5b.js isn't loaded by index.html
-// (e.g. headless under Bun: loadingScreen(new URL("../game/", import.meta.url).href)).
-async function loadingScreen(baseUrl = "") {
+// levelsUrl is where levels.txt is, for when 5b.js isn't loaded by index.html (see search/game.ts).
+async function loadingScreen(levelsUrl = "data/levels.txt") {
     pixelRatio = getPixelRatio(0);
 
     if (!headless) {
@@ -10950,7 +10954,7 @@ async function loadingScreen(baseUrl = "") {
         ctx.fillText("Loading...", cwidth / 2, cheight / 2);
     }
 
-    let req = await fetch(baseUrl + "data/levels.txt");
+    let req = await fetch(levelsUrl);
     levelsString = await req.text();
     loadLevels();
 
@@ -17269,6 +17273,8 @@ function setup() {
     } else if (headless) {
         // Headless: the menus can't be clicked without rendering, so jump straight into a level.
         // The frame loop isn't started either; the host steps the game by calling draw() itself.
+        if (headlessStartLevel > levelCount)
+            throw new Error(`there is no level ${headlessStartLevel}, it only has ${levelCount}`);
         playLevel(headlessStartLevel - 1);
     } else {
         rAF60fps();

@@ -12,11 +12,11 @@ import Mutator from "./modifier";
 import { pick, randomInteger } from "../util/misc";
 
 // Get solution
-const outFile = Bun.file(`${import.meta.dir}/results/${game.headlessStartLevel}.txt`);
+const outFile = Bun.file(`${process.cwd()}/results/${game.headlessStartLevel}.txt`);
 const file = (await outFile.exists())
     ? outFile
-    : Bun.file(`${import.meta.dir}/../search/results/${game.headlessStartLevel}.txt`);
-// const file = Bun.file(`${import.meta.dir}/../search/results/${game.headlessStartLevel}.txt`);
+    : Bun.file(`${process.cwd()}/../results/${game.headlessStartLevel}.txt`);
+// const file = Bun.file(`${process.cwd()}/../results/${game.headlessStartLevel}.txt`);
 
 let solution = parseKeys(await file.text());
 console.log("Current input size:", solution.length);

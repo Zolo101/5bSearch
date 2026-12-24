@@ -116,7 +116,7 @@ if (frames === undefined)
 // For https://whirli.ng/HTML5b/
 const format = formatKeys(solution);
 console.log(format);
-const outFile = `${import.meta.dir}/results/${game.headlessStartLevel}.txt`;
+const outFile = `${process.cwd()}/results/${game.headlessStartLevel}.txt`;
 await Bun.write(outFile, format + "\n");
 console.log("Wrote solution to", outFile);
 console.log("Keys:", solution.length.toLocaleString(), "|", formatTime(frames));
