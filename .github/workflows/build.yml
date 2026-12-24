@@ -1,0 +1,56 @@
+name: Build
+
+on:
+    push:
+        branches: ["**"]
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+# A newer push to the same branch cancels the build that's still running
+concurrency:
+    group: build-${{ github.ref }}
+    cancel-in-progress: true
+
+jobs:
+    build:
+        name: ${{ matrix.name }}
+        runs-on: ${{ matrix.os }}
+        timeout-minutes: 10
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - { name: linux-x64, os: ubuntu-latest }
+                    - { name: windows-x64, os: windows-latest }
+                    - { name: macos-arm64, os: macos-latest }
+        defaults:
+            run:
+                shell: bash
+        steps:
+            - uses: actions/checkout@v7
+
+            - uses: oven-sh/setup-bun@v2
+              with:
+                  bun-version: 1.5.0
+
+            - run: bun run compile:search
+            - run: bun run compile:optimiser
+
+            # sanity check
+            - name: Beat level 2
+              timeout-minutes: 2
+              run: |
+                  ./5bsearch 2
+                  test -s results/2.txt
+
+            - uses: actions/upload-artifact@v7
+              with:
+                  name: 5bsearch-${{ matrix.name }}
+                  # .exe on Windows
+                  path: |
+                      5bsearch*
+                      5boptimise*
+                  if-no-files-found: error
+                  retention-days: 1
